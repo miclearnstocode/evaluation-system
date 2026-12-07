@@ -1,5 +1,7 @@
 #!/bin/bash
 
+KEEP_FILES=(".htaccess" "api-relay.php" "out.zip")
+
 # 1. Navigate to the web root
 cd ~/public_html || { echo "Failed to find public_html"; exit 1; }
 
@@ -10,21 +12,36 @@ if [ ! -f "out.zip" ]; then
   exit 1
 fi
 
-echo "🧹 Cleaning up old files (keeping .htaccess and out.zip)..."
-# Delete everything except .htaccess and out.zip
-find . -mindepth 1 -maxdepth 1 ! -name '.htaccess' ! -name 'out.zip' -exec rm -rf {} +
+# 3. Safety net: backup the protected files
+BACKUP_DIR=$(mktemp -d)
+cp -a .htaccess api-relay.php "$BACKUP_DIR"/ 2>/dev/null
+
+echo "🧹 Cleaning up old files (keeping .htaccess, api-relay.php, out.zip)..."
+find . -mindepth 1 -maxdepth 1 \
+  ! -name '.htaccess' \
+  ! -name 'api-relay.php' \
+  ! -name 'out.zip' \
+  -exec rm -rf {} +
 
 echo "📦 Extracting new build..."
-unzip -q out.zip
+unzip -q -o out.zip
 
-# 3. Handle the nested 'out' folder trap
+# 4. Handle the nested 'out' folder trap
 if [ -d "out" ]; then
   echo "📂 Moving files out of the nested 'out' folder..."
-  # Move files, but PROTECT the existing .htaccess from being overwritten
-  mv -n out/* .
-  mv -n out/.[!.]* . 2>/dev/null
-  rmdir out
+  # Overwrites: a newer .htaccess / api-relay.php from the zip wins
+  cp -a out/. .
+  rm -rf out
 fi
+
+# 5. Restore protected files if the zip didn't include them
+for f in .htaccess api-relay.php; do
+  if [ ! -f "$f" ] && [ -f "$BACKUP_DIR/$f" ]; then
+    echo "♻️  Restoring $f from backup (not in zip)"
+    cp -a "$BACKUP_DIR/$f" .
+  fi
+done
+rm -rf "$BACKUP_DIR"
 
 echo "🧹 Removing the zip file..."
 rm -f out.zip
@@ -32,6 +49,11 @@ rm -f out.zip
 echo "🔒 Setting correct permissions..."
 find . -type d -exec chmod 755 {} \;
 find . -type f -exec chmod 644 {} \;
-chmod 644 .htaccess 2>/dev/null
 
-echo "✅ Deployment complete! Your site is live. (Existing .htaccess was preserved)"
+# 6. Verify the critical files
+for f in .htaccess api-relay.php; do
+  [ -f "$f" ] && echo "✔ $f present" || echo "⚠️  $f MISSING, /api will break"
+done
+
+echo "✅ Deployment complete!"
+echo "Check: curl -i https://gsu.capsu.edu.ph/api/auth/me   (expect 401 JSON)"
