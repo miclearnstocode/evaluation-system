@@ -23,12 +23,24 @@ def _load_evaluator_target(cursor: Any, target_id: int) -> dict[str, Any] | None
     )
 
 
-def _has_evaluator_membership(cursor: Any, user_id: int, target_id: int) -> bool:
+def _has_evaluator_target_access(
+    cursor: Any,
+    user: dict[str, Any],
+    target: dict[str, Any],
+) -> bool:
+    if (
+        user.get("position_role") == "teaching_faculty"
+        and target.get("target_type") == "vice_president"
+    ):
+        return True
+    target_id = target.get("id") or target.get("target_id")
+    if not target_id:
+        return False
     return fetch_one(
         cursor,
         "SELECT 1 FROM user_office_assignments "
         "WHERE user_id = %s AND target_id = %s AND assignment_role = 'member'",
-        (user_id, target_id),
+        (user["id"], target_id),
     ) is not None
 
 
@@ -54,6 +66,23 @@ def evaluator_targets():
             "ORDER BY tc.name",
             (user["id"],),
         )
+        if user.get("position_role") == "teaching_faculty":
+            vice_presidents = fetch_all(
+                cursor,
+                "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
+                "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
+                "FROM target_catalog tc "
+                "LEFT JOIN campuses c ON c.id = tc.campus_id "
+                "WHERE tc.target_type = 'vice_president' "
+                "AND tc.active = 1 "
+                "ORDER BY tc.name",
+            )
+            known_target_ids = {target["target_id"] for target in targets}
+            targets.extend(
+                target
+                for target in vice_presidents
+                if target["target_id"] not in known_target_ids
+            )
         open_cycles = [
             cycle
             for cycle in cycles
@@ -244,7 +273,7 @@ def evaluator_form(target_id: int):
         target = _load_evaluator_target(cursor, target_id)
         if not target:
             raise ApiError("Target not found.", 404)
-        if not _has_evaluator_membership(cursor, user["id"], target_id):
+        if not _has_evaluator_target_access(cursor, user, target):
             raise ApiError("You can evaluate only offices/units selected in your membership.", 403)
         previous = fetch_one(
             cursor,
@@ -291,7 +320,7 @@ def submit_evaluation():
             target = _load_evaluator_target(cursor, target_id)
             if not target:
                 raise ApiError("Target not found.", 404)
-            if not _has_evaluator_membership(cursor, user["id"], target_id):
+            if not _has_evaluator_target_access(cursor, user, target):
                 raise ApiError("You can evaluate only offices/units selected in your membership.", 403)
             existing = fetch_one(
                 cursor,

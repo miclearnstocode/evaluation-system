@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import AuthBuilding from "./components/auth-building";
+import LegalModal, { LegalDocument } from "./components/legal-modal";
 import { FormEvent, useState } from "react";
 import { apiFetch } from "./lib/api";
 
@@ -28,6 +29,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -257,6 +259,26 @@ export default function LoginPage() {
                 Create an account
               </Link>
             </p>
+
+            <p className="mt-4 text-center text-xs text-slate-500">
+              By signing in, you agree to the{" "}
+              <button
+                type="button"
+                onClick={() => setLegalDocument("terms")}
+                className="font-semibold text-slate-700 hover:text-teal-700 hover:underline"
+              >
+                Terms of Use
+              </button>{" "}
+              and{" "}
+              <button
+                type="button"
+                onClick={() => setLegalDocument("privacy")}
+                className="font-semibold text-slate-700 hover:text-teal-700 hover:underline"
+              >
+                Privacy Policy
+              </button>
+              .
+            </p>
           </div>
 
           <p className="mx-auto mt-5 max-w-md text-center text-xs leading-5 text-slate-500">
@@ -265,6 +287,7 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+      <LegalModal document={legalDocument} onClose={() => setLegalDocument(null)} />
     </main>
   );
 }

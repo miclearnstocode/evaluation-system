@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import AuthBuilding from "../components/auth-building";
+import LegalModal, { LegalDocument } from "../components/legal-modal";
 import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
 import type { TargetType } from "../lib/targets";
@@ -44,6 +45,10 @@ const bacOfficeCodes = new Set(["BAC", "DIR_BAC"]);
 function officeAvailable(office: MembershipOption, role: string, campus: string) {
   if (bacOnlyRoles.has(role)) {
     return office.target_type === "director" && bacOfficeCodes.has(office.unit_code);
+  }
+
+  if (role === "teaching_faculty" && office.target_type === "vice_president") {
+    return false;
   }
 
   if (role === "student_leader" && !office.student_leader_available) {
@@ -130,6 +135,8 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
   const [registered, setRegistered] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -677,9 +684,37 @@ export default function RegisterPage() {
 
                     {/* Submit */}
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                      <label className="mb-4 flex items-start gap-3 text-xs leading-5 text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(event) => setAcceptedTerms(event.target.checked)}
+                          required
+                          className="mt-0.5 size-4 shrink-0 rounded border-slate-300 accent-teal-700"
+                        />
+                        <span>
+                          I have read and agree to the{" "}
+                          <button
+                            type="button"
+                            onClick={() => setLegalDocument("terms")}
+                            className="font-semibold text-teal-800 hover:underline"
+                          >
+                            Terms of Use
+                          </button>{" "}
+                          and{" "}
+                          <button
+                            type="button"
+                            onClick={() => setLegalDocument("privacy")}
+                            className="font-semibold text-teal-800 hover:underline"
+                          >
+                            Privacy Policy
+                          </button>
+                          .
+                        </span>
+                      </label>
                       <button
                         type="submit"
-                        disabled={loading || loadingOptions || !options.locations.length}
+                        disabled={loading || loadingOptions || !options.locations.length || !acceptedTerms}
                         className="group flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0F9D8A] to-[#0C8575] px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {loading ? (
@@ -711,6 +746,7 @@ export default function RegisterPage() {
           </div>
         </div>
       </div>
+      <LegalModal document={legalDocument} onClose={() => setLegalDocument(null)} />
     </main>
   );
 }

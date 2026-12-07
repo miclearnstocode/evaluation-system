@@ -54,6 +54,8 @@ def _cycle_user_eligible(
 def _registration_policy_allows(cursor: Any, user: dict[str, Any], target: dict[str, Any]) -> bool:
     if user.get("position_role") != "teaching_faculty":
         return True
+    if target.get("target_type") == "vice_president":
+        return True
     target_id = target.get("id") or target.get("target_id")
     if not user.get("id") or not target_id:
         return True

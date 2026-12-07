@@ -2,9 +2,32 @@ import unittest
 from unittest.mock import patch
 
 from backend.eligibility import _registration_policy_allows
+from backend.routes.evaluator import _has_evaluator_target_access
 
 
 class RegistrationProfileTests(unittest.TestCase):
+    def test_teaching_faculty_has_direct_vice_president_target_access(self):
+        with patch("backend.routes.evaluator.fetch_one") as fetch:
+            self.assertTrue(
+                _has_evaluator_target_access(
+                    None,
+                    {"id": 8, "position_role": "teaching_faculty", "campus_id": 21},
+                    {"id": 14, "target_type": "vice_president", "campus_id": None},
+                )
+            )
+            fetch.assert_not_called()
+
+    def test_teaching_faculty_can_evaluate_vice_presidents_regardless_of_campus(self):
+        with patch("backend.eligibility.fetch_one") as fetch:
+            self.assertTrue(
+                _registration_policy_allows(
+                    None,
+                    {"id": 8, "position_role": "teaching_faculty", "campus_id": 21},
+                    {"id": 14, "target_type": "vice_president", "campus_id": None},
+                )
+            )
+            fetch.assert_not_called()
+
     def test_evaluator_cannot_evaluate_a_target_they_are_assigned_to(self):
         user = {"id": 8, "position_role": "teaching_faculty"}
         target = {"target_id": 14}
