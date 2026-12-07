@@ -7,8 +7,9 @@ type AuditEntry = {
   id: number;
   admin_email: string;
   action: string;
-  entity: string;
-  entity_id: string | null;
+  event_type: "score" | "access" | null;
+  evaluator_name: string | null;
+  evaluator_context: string | null;
   created_at: string;
 };
 
@@ -22,9 +23,11 @@ function actionBadgeClass(action: string) {
   switch (action) {
     case "create":
     case "approved":
+    case "enable":
       return "bg-teal-50 text-teal-800 ring-teal-200";
     case "delete":
     case "rejected":
+    case "disable":
       return "bg-rose-50 text-rose-800 ring-rose-200";
     case "view_suppressed":
       return "bg-amber-50 text-amber-800 ring-amber-200";
@@ -59,8 +62,8 @@ export default function AdminAuditLogPage() {
 
   const searchTerms = query.toLowerCase().replaceAll("_", " ").trim().split(/\s+/).filter(Boolean);
   const visibleItems = searchTerms.length === 0 ? items : items.filter(item => {
-    const record = item.entity_id === null ? item.entity : `${item.entity} ID ${item.entity_id}`;
-    const text = [item.admin_email, item.action, record].join(" ").toLowerCase().replaceAll("_", " ");
+    const text = [item.admin_email, item.action, item.evaluator_name, item.evaluator_context]
+      .filter(Boolean).join(" ").toLowerCase().replaceAll("_", " ");
     return searchTerms.every(term => text.includes(term));
   });
 
@@ -72,7 +75,7 @@ export default function AdminAuditLogPage() {
           <div>
             <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Audit log</h1>
             <p className="mt-3 max-w-md text-sm leading-6 text-slate-100">
-              Review recorded administrator activity and the records it affected.
+              Review administrator activity, including evaluator response access changes.
             </p>
           </div>
           {!loading && !error && (
@@ -100,7 +103,7 @@ export default function AdminAuditLogPage() {
               setQuery(event.target.value);
               if (tableRegion.current) tableRegion.current.scrollTop = 0;
             }}
-            placeholder="Search admin, action, or record"
+            placeholder="Search admin, action, or evaluator"
             className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-teal-700 sm:w-72"
           />
         </div>
@@ -114,13 +117,12 @@ export default function AdminAuditLogPage() {
           <p role="status" className="px-5 py-8 text-sm text-slate-600 sm:px-6">No audit entries match your search.</p>
         ) : (
           <div ref={tableRegion} tabIndex={0} className="min-h-0 overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700" role="region" aria-labelledby="audit-history-title">
-            <table aria-labelledby="audit-history-title" className="w-full min-w-[38rem] text-left text-sm">
+            <table aria-labelledby="audit-history-title" className="w-full min-w-[32rem] text-left text-sm">
               <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-700">
                 <tr>
                   <th scope="col" className="px-5 py-3 font-semibold sm:px-6">Date (Manila time)</th>
                   <th scope="col" className="px-5 py-3 font-semibold sm:px-6">Administrator</th>
-                  <th scope="col" className="px-5 py-3 font-semibold sm:px-6">Action</th>
-                  <th scope="col" className="px-5 py-3 font-semibold sm:px-6">Record</th>
+                  <th scope="col" className="px-5 py-3 font-semibold sm:px-6">Action / evaluator</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -131,16 +133,21 @@ export default function AdminAuditLogPage() {
                     </td>
                     <td className="px-5 py-4 font-medium break-all text-slate-900 sm:px-6">{item.admin_email}</td>
                     <td className="px-5 py-4 sm:px-6">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${actionBadgeClass(item.action)}`}>
-                        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
-                        {item.action.replaceAll("_", " ")}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 sm:px-6">
-                      <span className="block font-medium capitalize text-slate-800">{item.entity.replaceAll("_", " ")}</span>
-                      {item.entity_id !== null && (
-                        <span className="mt-1 block font-mono text-xs break-all text-slate-600">ID {item.entity_id}</span>
-                      )}
+                      <div className="flex flex-col items-start gap-1.5">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${actionBadgeClass(item.action)}`}>
+                          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+                          {item.evaluator_name
+                            ? item.event_type === "score"
+                              ? `Response ${item.action === "enable" ? "included in" : "excluded from"} score`
+                              : `Response access ${item.action === "enable" ? "enabled" : "disabled"}`
+                            : item.action.replaceAll("_", " ")}
+                        </span>
+                        {item.evaluator_name && (
+                          <span className="text-xs font-medium text-slate-700">
+                            {item.evaluator_name}{item.evaluator_context ? ` · ${item.evaluator_context}` : ""}
+                          </span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -11,7 +11,7 @@ For a visual relationship diagram and explanations of every table, view, and sto
 
 `database-schema.sql` is a fresh-install schema, not an in-place migration. Do not import it over a database containing existing tables or data. Back up the existing database and plan a data migration before switching an existing installation.
 
-For an existing installation, apply `migrations/20261123_remove_cycle_survey_snapshots.sql` to remove the obsolete cycle snapshot tables. Evaluator forms and results read the current active survey sections and questions.
+For an existing installation, apply `migrations/20261123_remove_cycle_survey_snapshots.sql` and `migrations/20261207_add_evaluator_response_toggle.sql`. The latter adds a response inclusion flag, defaulting existing submissions to enabled. Evaluator forms and results read the current active survey sections and questions.
 
 ## Install and run
 
@@ -69,6 +69,7 @@ Administrators can view office-level mean scores only. Super administrators can 
 - `GET /api/evaluator/targets`, `GET /api/evaluator/targets/{id}/form`
 - `POST /api/evaluator/submit` (final; response body and user are not logged)
 - `GET /api/admin/participation`, `/submissions`, `/results`, `/comments`, `/audit-log`
+- `PATCH /api/admin/submissions/response-status` enables or excludes a submitted evaluator response from the submission review score means
 - `POST /api/admin/submissions/review`, `DELETE /api/admin/submissions`
 - `POST /api/admin/comments/{id}/moderate`
 

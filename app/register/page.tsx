@@ -331,7 +331,7 @@ export default function RegisterPage() {
             role="region"
             aria-label="Evaluator registration form"
             tabIndex={0}
-            className="min-w-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-2 lg:pb-2 lg:[scrollbar-gutter:stable]"
+            className="min-w-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-2 lg:pb-2 lg:scrollbar-gutter-stable"
           >
             {registered ? (
               <div className="rounded-3xl border border-teal-200 bg-white p-8 text-center shadow-lg shadow-teal-900/5 sm:p-10">

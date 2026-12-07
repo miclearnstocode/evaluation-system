@@ -7,7 +7,9 @@ The DDL creates the `evaluation_system` database; it is not an in-place
 migration for an existing database.
 For an existing database, apply
 [20261123_remove_cycle_survey_snapshots.sql](./migrations/20261123_remove_cycle_survey_snapshots.sql)
-to remove the obsolete cycle snapshot tables.
+to remove the obsolete cycle snapshot tables and
+[20261207_add_evaluator_response_toggle.sql](./migrations/20261207_add_evaluator_response_toggle.sql)
+to add the evaluator response inclusion toggle.
 
 ## Relationship diagram
 
@@ -93,7 +95,7 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 
 | Table | Purpose and connections |
 |---|---|
-| `participation` | Identity/participation ledger. One row per user, cycle, and target, with a unique random submission token. |
+| `participation` | Identity/participation ledger. One row per user, cycle, and target, with a unique random submission token and a `response_enabled` flag controlling whether a submitted response contributes to score means. |
 | `evaluator_answers` | Per-question answer values and optional scores, grouped by response ID. The submission token is a restricted deletion/review link; answers contain no user ID or email. |
 | `comments` | Free-text comment and moderation status, linked to a question and submission token. It contains no user ID or email. |
 | `answer_tallies` | Aggregate option counts by cycle, target, question, and option key. It contains no submission token or user ID. |

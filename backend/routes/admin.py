@@ -482,6 +482,14 @@ def update_user(user_id: int):
         if existing["role"] == "super_admin" and not active:
             raise ApiError("The super admin account cannot be deactivated.", 409)
         cursor.execute("UPDATE users SET active = %s WHERE id = %s", (active, user_id))
+        if existing["role"] == "evaluator" and bool(existing["active"]) != active:
+            _audit(
+                cursor,
+                actor,
+                "enable" if active else "disable",
+                "evaluator_response_access",
+                user_id,
+            )
         conn.commit()
         cursor.close()
     return jsonify(status="ok")
@@ -982,14 +990,16 @@ def office_standing():
                 "SELECT ers.target_id, ers.mean_score, ers.section_scores "
                 "FROM evaluator_response_scores ers "
                 "JOIN participation p ON p.submission_token = ers.score_link_token "
-                "WHERE ers.cycle_id = %s ORDER BY ers.target_id, p.submitted_at, p.id",
+                "WHERE ers.cycle_id = %s AND p.response_enabled = 1 "
+                "ORDER BY ers.target_id, p.submitted_at, p.id",
                 (cycle["id"],),
             )
         else:
             score_rows = fetch_all(
                 cursor,
-                "SELECT target_id, mean_score FROM evaluator_response_scores "
-                "WHERE cycle_id = %s ORDER BY target_id",
+                "SELECT ers.target_id, ers.mean_score FROM evaluator_response_scores ers "
+                "JOIN participation p ON p.submission_token = ers.score_link_token "
+                "WHERE ers.cycle_id = %s AND p.response_enabled = 1 ORDER BY ers.target_id",
                 (cycle["id"],),
             )
         targets = fetch_all(
@@ -1072,7 +1082,7 @@ def list_submissions():
         cursor = conn.cursor(dictionary=True)
         cycle = fetch_one(
             cursor,
-            "SELECT id, status FROM eval_cycles WHERE id = %s",
+            "SELECT id, status, survey_id FROM eval_cycles WHERE id = %s",
             (cycle_id,),
         )
         if not cycle or cycle["status"] not in {"open", "closed"}:
@@ -1080,31 +1090,128 @@ def list_submissions():
         if not _load_cycle_target(cursor, cycle_id, target_id):
             raise ApiError("Target not found in this cycle.", 404)
             
+        sections = fetch_all(
+            cursor,
+            "SELECT id, title FROM sections WHERE survey_id = %s ORDER BY sort_order, id",
+            (cycle["survey_id"],),
+        )
         rows = fetch_all(
             cursor,
-            "SELECT p.id IS NOT NULL AS submitted, ers.mean_score "
+            "SELECT p.id IS NOT NULL AS submitted, u.id AS evaluator_id, "
+            "p.response_enabled, "
+            "CONCAT_WS(' ', u.first_name, u.last_name) AS evaluator_name, "
+            "ers.mean_score, ers.section_scores "
             "FROM users u "
             "LEFT JOIN participation p ON p.user_id = u.id AND p.cycle_id = %s AND p.target_id = %s "
             "LEFT JOIN evaluator_response_scores ers ON ers.score_link_token = p.submission_token "
-            "WHERE u.role = 'evaluator' AND u.active = 1 "
-            "ORDER BY p.id IS NULL, ers.mean_score DESC",
+            "WHERE u.role = 'evaluator' AND (u.active = 1 OR p.id IS NOT NULL) "
+            "ORDER BY p.id IS NULL, u.last_name, u.first_name",
             (cycle_id, target_id),
         )
+        section_values: dict[int, list[Decimal]] = {
+            section["id"]: [] for section in sections
+        }
+        for row in rows:
+            if not row["submitted"] or not row["response_enabled"]:
+                continue
+            section_scores = row.get("section_scores")
+            if isinstance(section_scores, (str, bytes, bytearray)):
+                section_scores = json.loads(section_scores)
+            for section_score in section_scores or []:
+                section_id = section_score["section_id"]
+                if section_id in section_values:
+                    section_values[section_id].append(
+                        Decimal(str(section_score["score"]))
+                    )
+
+        section_means = [
+            {
+                "section_id": section["id"],
+                "title": section["title"],
+                "mean_score": _average_scores(section_values[section["id"]]),
+            }
+            for section in sections
+        ]
         items = [
             {
+                "evaluator_id": row["evaluator_id"],
+                "evaluator_name": row["evaluator_name"],
                 "submitted": bool(row["submitted"]),
-                "mean_score": float(row["mean_score"]) if row["mean_score"] is not None else None,
+                "response_enabled": bool(row["response_enabled"]) if row["submitted"] else False,
             }
             for row in rows
         ]
         office_mean = _average_scores(
-            [Decimal(str(row["mean_score"])) for row in rows if row["mean_score"] is not None]
+            [
+                Decimal(str(row["mean_score"]))
+                for row in rows
+                if row["submitted"] and row["response_enabled"] and row["mean_score"] is not None
+            ]
         )
         _audit(cursor, actor, "view", "submission_list", f"{cycle_id}:{target_id}")
         conn.commit()
         cursor.close()
 
-    return jsonify(items=items, office_mean=office_mean)
+    return jsonify(items=items, office_mean=office_mean, section_means=section_means)
+
+
+@bp.patch("/api/admin/submissions/response-status")
+@require_role("admin")
+def update_evaluator_response_status():
+    payload = _json_body()
+    if set(payload) != {"cycle_id", "target_id", "evaluator_id", "enabled"}:
+        raise ApiError("Provide cycle_id, target_id, evaluator_id, and enabled.")
+    cycle_id = _positive_id(payload.get("cycle_id"), "cycle_id")
+    target_id = _positive_id(payload.get("target_id"), "target_id")
+    evaluator_id = _positive_id(payload.get("evaluator_id"), "evaluator_id")
+    enabled = _bool_value(payload.get("enabled"), "enabled")
+    actor = request_user()
+
+    with connection() as conn:
+        cursor = conn.cursor(dictionary=True)
+        conn.start_transaction()
+        try:
+            cycle = fetch_one(
+                cursor,
+                "SELECT id, status FROM eval_cycles WHERE id = %s",
+                (cycle_id,),
+            )
+            if not cycle or cycle["status"] not in {"open", "closed"}:
+                raise ApiError("Responses can be managed only for open or closed cycles.", 409)
+            if not _load_cycle_target(cursor, cycle_id, target_id):
+                raise ApiError("Target not found in this cycle.", 404)
+
+            response = fetch_one(
+                cursor,
+                "SELECT p.id, p.response_enabled FROM participation p "
+                "JOIN users u ON u.id = p.user_id AND u.role = 'evaluator' "
+                "JOIN evaluator_response_scores ers ON ers.score_link_token = p.submission_token "
+                "WHERE p.user_id = %s AND p.cycle_id = %s AND p.target_id = %s FOR UPDATE",
+                (evaluator_id, cycle_id, target_id),
+            )
+            if not response:
+                raise ApiError("Submitted evaluator response not found.", 404)
+
+            if bool(response["response_enabled"]) != enabled:
+                cursor.execute(
+                    "UPDATE participation SET response_enabled = %s WHERE id = %s",
+                    (enabled, response["id"]),
+                )
+                _audit(
+                    cursor,
+                    actor,
+                    "enable" if enabled else "disable",
+                    "evaluator_response",
+                    f"{evaluator_id}:{cycle_id}:{target_id}",
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cursor.close()
+
+    return jsonify(enabled=enabled)
 
 
 @bp.get("/api/admin/super-admin/submissions")
@@ -1117,7 +1224,7 @@ def list_super_admin_submissions():
         cursor = conn.cursor(dictionary=True)
         cycle = fetch_one(
             cursor,
-            "SELECT id, status FROM eval_cycles WHERE id = %s",
+            "SELECT id, status, survey_id FROM eval_cycles WHERE id = %s",
             (cycle_id,),
         )
         if not cycle or cycle["status"] not in {"open", "closed"}:
@@ -1125,22 +1232,57 @@ def list_super_admin_submissions():
         if not _load_cycle_target(cursor, cycle_id, target_id):
             raise ApiError("Target not found in this cycle.", 404)
 
+        sections = fetch_all(
+            cursor,
+            "SELECT id, title FROM sections WHERE survey_id = %s ORDER BY sort_order, id",
+            (cycle["survey_id"],),
+        )
         items = fetch_all(
             cursor,
-            "SELECT p.submission_token IS NOT NULL AS submitted, ers.total_score, ers.mean_score "
+            "SELECT p.submission_token IS NOT NULL AS submitted, p.response_enabled, ers.total_score, "
+            "ers.mean_score, ers.section_scores "
             "FROM users u "
             "LEFT JOIN participation p ON p.user_id = u.id AND p.cycle_id = %s AND p.target_id = %s "
             "LEFT JOIN evaluator_response_scores ers ON ers.score_link_token = p.submission_token "
-            "WHERE u.role = 'evaluator' AND u.active = 1 "
+            "WHERE u.role = 'evaluator' AND (u.active = 1 OR p.id IS NOT NULL) "
             "ORDER BY u.id",
             (cycle_id, target_id),
         )
+        section_values: dict[int, list[Decimal]] = {
+            section["id"]: [] for section in sections
+        }
+        for item in items:
+            if not item["submitted"] or not item["response_enabled"]:
+                continue
+            section_scores = item.get("section_scores")
+            if isinstance(section_scores, (str, bytes, bytearray)):
+                section_scores = json.loads(section_scores)
+            for section_score in section_scores or []:
+                section_id = section_score["section_id"]
+                if section_id in section_values:
+                    section_values[section_id].append(
+                        Decimal(str(section_score["score"]))
+                    )
+
+        section_means = [
+            {
+                "section_id": section["id"],
+                "title": section["title"],
+                "mean_score": _average_scores(section_values[section["id"]]),
+            }
+            for section in sections
+        ]
         valid_scores = []
         for number, item in enumerate(items, start=1):
+            item.pop("section_scores", None)
             item["evaluator_number"] = number
+            item["response_enabled"] = bool(item["response_enabled"]) if item["submitted"] else False
+            if not item["response_enabled"]:
+                item["total_score"] = None
+                item["mean_score"] = None
             if item["total_score"] is not None:
                 item["total_score"] = float(item["total_score"])
-            if item["mean_score"] is not None:
+            if item["response_enabled"] and item["mean_score"] is not None:
                 item["mean_score"] = float(item["mean_score"])
                 valid_scores.append(Decimal(str(item["mean_score"])))
             item["submitted"] = bool(item["submitted"])
@@ -1150,7 +1292,7 @@ def list_super_admin_submissions():
         conn.commit()
         cursor.close()
 
-    return jsonify(items=items, office_mean=office_mean)
+    return jsonify(items=items, office_mean=office_mean, section_means=section_means)
 
 
 @bp.get("/api/admin/super-admin/comments")
@@ -1575,8 +1717,21 @@ def audit_log():
         cursor = conn.cursor(dictionary=True)
         rows = fetch_all(
             cursor,
-            "SELECT l.id, u.email AS admin_email, l.action, l.entity, l.entity_id, l.created_at "
+            "SELECT l.id, u.email AS admin_email, l.action, "
+            "CASE WHEN l.entity IN ('evaluator_response_access', 'evaluator_response') "
+            "THEN CONCAT_WS(' ', subject.first_name, subject.last_name) ELSE NULL END AS evaluator_name, "
+            "CASE WHEN l.entity = 'evaluator_response' "
+            "THEN CONCAT_WS(' / ', cycle.title, target.name) ELSE NULL END AS evaluator_context, "
+            "CASE WHEN l.entity = 'evaluator_response' THEN 'score' "
+            "WHEN l.entity = 'evaluator_response_access' THEN 'access' ELSE NULL END AS event_type, "
+            "l.created_at "
             "FROM admin_audit_log l JOIN users u ON u.id = l.admin_id "
+            "LEFT JOIN users subject ON l.entity IN ('evaluator_response_access', 'evaluator_response') "
+            "AND subject.id = CAST(SUBSTRING_INDEX(l.entity_id, ':', 1) AS UNSIGNED) "
+            "LEFT JOIN eval_cycles cycle ON l.entity = 'evaluator_response' "
+            "AND cycle.id = CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(l.entity_id, ':', 2), ':', -1) AS UNSIGNED) "
+            "LEFT JOIN target_catalog target ON l.entity = 'evaluator_response' "
+            "AND target.id = CAST(SUBSTRING_INDEX(l.entity_id, ':', -1) AS UNSIGNED) "
             "ORDER BY l.created_at DESC, l.id DESC LIMIT 500",
         )
         cursor.close()

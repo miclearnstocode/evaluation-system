@@ -47,6 +47,17 @@ type SubmissionResult = {
 };
 
 const FOCUS_RING = "peer-focus-visible:ring-4 peer-focus-visible:ring-teal-600/25";
+const PLAIN_ENGLISH_TEXT = /^[A-Za-z0-9 \r\n.,!?'"()\-’]*$/;
+const CODE_LIKE_TEXT =
+  /\b(?:console|document|window|alert|prompt|print|eval)\s*\(|\b(?:function|const|let|var|def|class|import|export)\s+[A-Za-z_]\w*\s*(?:=|\(|\{)|\b(?:select|insert|update|delete|drop|alter|truncate)\s+(?:\*|from|into|table|set)\b/i;
+const TEXT_VALIDATION_MESSAGE =
+  "Use English letters, numbers, spaces, and basic punctuation only. Code and markup are not allowed.";
+
+function validatePlainEnglishText(value: string) {
+  return value.length > 5000 || !PLAIN_ENGLISH_TEXT.test(value) || CODE_LIKE_TEXT.test(value)
+    ? TEXT_VALIDATION_MESSAGE
+    : "";
+}
 
 function isSubmissionResult(value: unknown): value is SubmissionResult {
   if (typeof value !== "object" || value === null) return false;
@@ -105,6 +116,7 @@ export default function EvaluationForm({
 }) {
   const [form, setForm] = useState<EvaluationFormData | null>(null);
   const [answers, setAnswers] = useState<Record<number, Answer>>({});
+  const [rejectedTextPastes, setRejectedTextPastes] = useState<Record<number, boolean>>({});
   const [sectionIndex, setSectionIndex] = useState(0);
   const sectionHeading = useRef<HTMLHeadingElement>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -172,10 +184,25 @@ export default function EvaluationForm({
     return section.questions.some((question) => question.required && !isAnswered(answers[question.id]));
   }
 
+  function hasInvalidTextAnswer(section: Section) {
+    return section.questions.some((question) => {
+      const answer = answers[question.id];
+      return (
+        question.type === "text" &&
+        typeof answer === "string" &&
+        Boolean(validatePlainEnglishText(answer))
+      );
+    });
+  }
+
   async function advanceOrSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form || submitting) return;
     const requiredMessage = "Answer all required questions in this section to continue.";
+    if (currentSection && hasInvalidTextAnswer(currentSection)) {
+      setError(TEXT_VALIDATION_MESSAGE);
+      return;
+    }
     if (currentSection && hasUnansweredRequiredQuestions(currentSection)) {
       goToSection(sectionIndex, requiredMessage);
       return;
@@ -188,6 +215,12 @@ export default function EvaluationForm({
     const incompleteSection = form.sections.findIndex(hasUnansweredRequiredQuestions);
     if (incompleteSection !== -1) {
       goToSection(incompleteSection, requiredMessage);
+      return;
+    }
+
+    const invalidTextSection = form.sections.findIndex(hasInvalidTextAnswer);
+    if (invalidTextSection !== -1) {
+      goToSection(invalidTextSection, TEXT_VALIDATION_MESSAGE);
       return;
     }
 
@@ -218,6 +251,11 @@ export default function EvaluationForm({
 
   function renderQuestion(question: Question) {
     const current = answers[question.id];
+    const textValue = typeof current === "string" ? current : "";
+    const textValidationMessage =
+      validatePlainEnglishText(textValue) ||
+      (rejectedTextPastes[question.id] ? TEXT_VALIDATION_MESSAGE : "");
+    const textValidationId = `question-${question.id}-text-validation`;
     const selectedOptions = Array.isArray(current) ? current : [];
     const optionRow = (isSelected: boolean) =>
       `group flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-sm transition ${
@@ -392,19 +430,61 @@ export default function EvaluationForm({
               </svg>
               <p>Do not include your name or details that could identify you. Comments are reviewed before they can be shown.</p>
             </div>
-            <div className="relative">
-              <textarea
-                rows={4}
-                maxLength={5000}
-                value={typeof current === "string" ? current : ""}
-                onChange={(event) => setAnswer(question.id, event.target.value)}
-                required={question.required}
-                placeholder="Share additional feedback…"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 pt-3 pb-8 text-base text-slate-800 outline-none sm:text-sm transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
-              />
-              <span className="pointer-events-none absolute bottom-2.5 right-3 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-medium text-slate-400">
-                {(typeof current === "string" ? current.length : 0).toLocaleString()} / 5,000
-              </span>
+            <div>
+              <div className="relative">
+                <textarea
+                  rows={4}
+                  maxLength={5000}
+                  value={textValue}
+                  lang="en"
+                  spellCheck
+                  onChange={(event) => {
+                    setAnswer(question.id, event.target.value);
+                    if (!validatePlainEnglishText(event.target.value)) {
+                      setRejectedTextPastes((previous) => ({
+                        ...previous,
+                        [question.id]: false,
+                      }));
+                    }
+                  }}
+                  onPaste={(event) => {
+                    const pastedText = event.clipboardData.getData("text");
+                    const target = event.currentTarget;
+                    const start = target.selectionStart ?? target.value.length;
+                    const end = target.selectionEnd ?? target.value.length;
+                    const nextValue =
+                      target.value.slice(0, start) + pastedText + target.value.slice(end);
+                    if (validatePlainEnglishText(nextValue)) {
+                      event.preventDefault();
+                      setRejectedTextPastes((previous) => ({
+                        ...previous,
+                        [question.id]: true,
+                      }));
+                    }
+                  }}
+                  required={question.required}
+                  aria-invalid={Boolean(textValidationMessage)}
+                  aria-describedby={textValidationId}
+                  placeholder="Share additional feedback…"
+                  className={`w-full rounded-xl border bg-white px-4 pt-3 pb-8 text-base text-slate-800 outline-none sm:text-sm transition focus:ring-4 ${
+                    textValidationMessage
+                      ? "border-red-400 focus:border-red-500 focus:ring-red-500/10"
+                      : "border-slate-300 focus:border-teal-600 focus:ring-teal-600/10"
+                  }`}
+                />
+                <span className="pointer-events-none absolute bottom-2.5 right-3 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-medium text-slate-400">
+                  {textValue.length.toLocaleString()} / 5,000
+                </span>
+              </div>
+              <p
+                id={textValidationId}
+                aria-live="polite"
+                className={`mt-1.5 text-xs ${
+                  textValidationMessage ? "font-medium text-red-700" : "text-slate-500"
+                }`}
+              >
+                {textValidationMessage || "Plain English only. Code and markup are not accepted."}
+              </p>
             </div>
           </>
         )}

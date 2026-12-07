@@ -264,6 +264,7 @@ CREATE TABLE participation (
   target_id INT NOT NULL,
   submission_token CHAR(36) NOT NULL UNIQUE,
   submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  response_enabled TINYINT(1) NOT NULL DEFAULT 1,
   UNIQUE KEY uq_participation_user_cycle_target (user_id, cycle_id, target_id),
   CONSTRAINT fk_participation_user
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,

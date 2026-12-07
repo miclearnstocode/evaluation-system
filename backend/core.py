@@ -46,6 +46,13 @@ IDENTIFYING_QUESTION = re.compile(
     r"id\s*number|date\s*of\s*birth|birthdate|birthday|upload|file\s*attachment)\b",
     re.IGNORECASE,
 )
+PLAIN_ENGLISH_TEXT = re.compile(r"""^[A-Za-z0-9 \r\n.,!?'"()\-’]*$""")
+CODE_LIKE_TEXT = re.compile(
+    r"\b(?:console|document|window|alert|prompt|print|eval)\s*\("
+    r"|\b(?:function|const|let|var|def|class|import|export)\s+[A-Za-z_]\w*\s*(?:=|\(|\{)"
+    r"|\b(?:select|insert|update|delete|drop|alter|truncate)\s+(?:\*|from|into|table|set)\b",
+    re.IGNORECASE,
+)
 CAPSU_EMAIL = re.compile(r"^[^@\s]+@capsu\.edu\.ph$", re.IGNORECASE)
 
 
@@ -67,6 +74,12 @@ def _utcnow_naive() -> datetime:
 
 def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _plain_english_text_error(value: str) -> str | None:
+    if not PLAIN_ENGLISH_TEXT.fullmatch(value) or CODE_LIKE_TEXT.search(value):
+        return "Comments must use English letters, numbers, spaces, and basic punctuation only; code and markup are not allowed."
+    return None
 
 
 def validate_questions(
@@ -97,6 +110,9 @@ def validate_questions(
                 continue
             if not isinstance(raw_value, str) or len(raw_value.strip()) > 5000:
                 raise ApiError("Comments must be text of at most 5,000 characters.")
+            text_error = _plain_english_text_error(raw_value)
+            if text_error:
+                raise ApiError(text_error)
             if raw_value.strip():
                 comments.append((question_id, raw_value.strip()))
                 individual_answers.append((question_id, raw_value.strip()))

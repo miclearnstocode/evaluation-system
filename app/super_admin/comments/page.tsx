@@ -16,6 +16,17 @@ function OfficeComments({ cycleId, office }: { cycleId: number; office: Options[
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(25);
+  const groupedComments = comments?.slice(0, limit).reduce<
+    { question: string; answers: { body: string; key: number }[] }[]
+  >((groups, comment, index) => {
+    let group = groups.find(item => item.question === comment.question);
+    if (!group) {
+      group = { question: comment.question, answers: [] };
+      groups.push(group);
+    }
+    group.answers.push({ body: comment.body, key: index });
+    return groups;
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -37,15 +48,19 @@ function OfficeComments({ cycleId, office }: { cycleId: number; office: Options[
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {!error && comments === null && <p role="status" className="text-sm text-slate-600">Loading comments…</p>}
       {comments?.length === 0 && <p className="text-sm text-slate-600">No comments for this office in the selected cycle.</p>}
-      {!!comments?.length && (
-        <ul className="space-y-3">
-          {comments.slice(0, limit).map((comment, index) => (
-            <li key={index} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <h3 className="text-sm font-semibold text-slate-700">{comment.question}</h3>
-              <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-slate-900">{comment.body}</p>
-            </li>
+      {!!groupedComments?.length && (
+        <div className="space-y-3">
+          {groupedComments.map(group => (
+            <section key={group.question} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <h3 className="text-sm font-semibold text-slate-700">{group.question}</h3>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-900">
+                {group.answers.map(answer => (
+                  <li key={answer.key} className="whitespace-pre-wrap wrap-anywhere">{answer.body}</li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
       {comments && limit < comments.length && (
         <button type="button" onClick={() => setLimit(limit + 25)} className="text-sm font-semibold text-teal-800 underline underline-offset-4">

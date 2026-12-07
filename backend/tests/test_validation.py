@@ -16,14 +16,29 @@ class SubmissionValidationTests(unittest.TestCase):
     def test_valid_answers_become_aggregate_values_and_standalone_comments(self):
         tallies, comments, individual_answers = validate_questions(
             self.questions,
-            {"1": 4, "2": 21, "3": [31, 32], "4": True, "5": "  Nice service  "},
+            {"1": 4, "2": 21, "3": [31, 32], "4": True, "5": "  Nice service, we're happy.  "},
         )
         self.assertEqual(tallies, [(1, 4), (2, 21), (3, 31), (3, 32), (4, 1)])
-        self.assertEqual(comments, [(5, "Nice service")])
+        self.assertEqual(comments, [(5, "Nice service, we're happy.")])
         self.assertEqual(
             individual_answers,
-            [(1, 4), (2, 21), (3, [31, 32]), (4, 1), (5, "Nice service")],
+            [(1, 4), (2, 21), (3, [31, 32]), (4, 1), (5, "Nice service, we're happy.")],
         )
+
+    def test_text_comments_reject_markup_code_and_sql_syntax(self):
+        for comment in (
+            "<script>alert(1)</script>",
+            "print('hello')",
+            "DROP TABLE comments;--",
+            "const result = true;",
+        ):
+            with self.subTest(comment=comment), self.assertRaises(ApiError):
+                validate_questions(self.questions, {"5": comment})
+
+    def test_text_comments_reject_non_english_characters_and_control_symbols(self):
+        for comment in ("こんにちは", "hello & goodbye", "hello\tworld"):
+            with self.subTest(comment=comment), self.assertRaises(ApiError):
+                validate_questions(self.questions, {"5": comment})
 
     def test_rejects_unknown_question_and_invalid_options(self):
         with self.assertRaises(ApiError):

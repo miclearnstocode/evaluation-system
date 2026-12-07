@@ -247,7 +247,7 @@ function EvaluationSummaryContent() {
       </main>
       <Link
         href="/evaluation/"
-        className={`fixed right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 sm:right-5 inline-flex items-center gap-2 rounded-full bg-[#1F3A5F] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-[opacity,transform] duration-150 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 motion-reduce:transition-none sm:bottom-8 lg:right-[max(1.25rem,calc(50%_-_26.75rem))] ${
+        className={`fixed right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 sm:right-5 inline-flex items-center gap-2 rounded-full bg-[#1F3A5F] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-[opacity,transform] duration-150 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 motion-reduce:transition-none sm:bottom-8 lg:right-[max(1.25rem,calc(50%-26.75rem))] ${
           isScrolling
             ? "pointer-events-none translate-y-2 opacity-0 focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100"
             : "translate-y-0 opacity-100"
