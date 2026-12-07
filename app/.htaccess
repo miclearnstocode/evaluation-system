@@ -1,0 +1,44 @@
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # API relay (PHP)
+    RewriteRule ^api(/.*)?$ /api-relay.php [L,QSA]
+
+    # depth 1
+    RewriteCond %{DOCUMENT_ROOT}/$1__next.$2/__PAGE__.txt -f
+    RewriteRule ^(.*/)__next\.([^./]+)\.__PAGE__\.txt$ /$1__next.$2/__PAGE__.txt [L]
+
+    # depth 2
+    RewriteCond %{DOCUMENT_ROOT}/$1__next.$2/$3/__PAGE__.txt -f
+    RewriteRule ^(.*/)__next\.([^./]+)\.([^./]+)\.__PAGE__\.txt$ /$1__next.$2/$3/__PAGE__.txt [L]
+
+    # depth 3
+    RewriteCond %{DOCUMENT_ROOT}/$1__next.$2/$3/$4/__PAGE__.txt -f
+    RewriteRule ^(.*/)__next\.([^./]+)\.([^./]+)\.([^./]+)\.__PAGE__\.txt$ /$1__next.$2/$3/$4/__PAGE__.txt [L]
+
+    # Static files
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Directory index
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteCond %{REQUEST_FILENAME}/index.html -f
+    RewriteRule ^ - [L]
+
+    # /foo/ → /foo.html
+    RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+    RewriteRule ^(.+?)/$ /$1.html [L]
+
+    # /foo → /foo.html
+    RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+    RewriteRule ^(.+?)$ /$1.html [L]
+</IfModule>
+
+ErrorDocument 404 /404.html
+
+<IfModule mime_module>
+  AddHandler application/x-httpd-ea-php82 .php .php8 .phtml
+</IfModule>
