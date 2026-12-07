@@ -29,7 +29,7 @@ const workflow = [
     href: "/super_admin/submissions",
     steps: [
       "Select the evaluation cycle and choose an office from Evaluation targets.",
-      "Use the circle diagram or roster to check submitted and pending evaluations. Select a marker to jump to its numbered evaluator row.",
+      "Review the area-score circles and office mean, which use included responses only. The evaluator list shows included submissions; pending and excluded responses are hidden.",
     ],
   },
   {
@@ -38,7 +38,7 @@ const workflow = [
     href: "/super_admin/standing",
     steps: [
       "Select the cycle to see office averages as responses come in.",
-      "Select an office to see its section averages and numbered evaluator mean scores.",
+      "Select an office to see its section averages and numbered evaluator mean scores. Excluded responses do not contribute to the displayed means.",
     ],
   },
   {

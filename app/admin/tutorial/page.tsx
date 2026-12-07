@@ -14,7 +14,7 @@ export default function AdminTutorialPage() {
         <h2 id="admin-tutorial-topics" className="text-lg font-bold text-slate-900">What you’ll cover</h2>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-700 marker:text-teal-700">
           <li>Check cycle information and set up campuses, evaluation targets, and accounts.</li>
-          <li>Monitor participation and review submissions by office.</li>
+          <li>Monitor participation, review submissions, and include or exclude evaluator responses from score means.</li>
           <li>Look up recorded actions in the Audit Log.</li>
         </ul>
         <p className="mt-4 text-sm text-slate-600">Super Admin creates survey forms and manages evaluation cycles.</p>

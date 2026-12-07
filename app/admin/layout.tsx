@@ -37,13 +37,19 @@ const steps = [
     href: "/admin/submissions",
     target: '[aria-labelledby="review-targets-title"]',
     title: "Review submissions by office",
-    instruction: "Choose a cycle, then select an office in the highlighted list. Read its submitted and pending counts, or select a marker in the circle diagram to find the matching evaluator row.",
+    instruction: "Choose a cycle, then select an office in the highlighted list. Review submitted and pending counts and see the office and area means calculated from included responses.",
+  },
+  {
+    href: "/admin/submissions",
+    target: '[aria-labelledby="review-office-title"]',
+    title: "Manage evaluator response inclusion",
+    instruction: "In the evaluator list, select Disable response to exclude a submitted response from the office and area means. Select Enable response to include it again. This does not delete the submission or deactivate the evaluator account. These changes are recorded in the Audit Log.",
   },
   {
     href: "/admin/audit-log",
     target: 'section[aria-labelledby="audit-history-title"]',
     title: "Check recent activity",
-    instruction: "Use the Audit Log to see recorded actions, when they happened, and which records they affected.",
+    instruction: "Use the Audit Log to see who changed evaluator response inclusion, which evaluator and office were affected, and when it happened.",
   },
 ] as const;
 

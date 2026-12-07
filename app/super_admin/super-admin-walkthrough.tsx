@@ -30,13 +30,13 @@ const steps = [
     href: "/super_admin/submissions",
     target: '[aria-labelledby="review-targets-title"]',
     title: "Check submissions",
-    instruction: "Use the cycle selector above, then choose an office in the highlighted list. Review its submitted and pending counts. Select a diagram marker to find that evaluator’s row.",
+    instruction: "Use the cycle selector above, then choose an office in the highlighted list. Area and office means use included responses only. The evaluator list shows included submissions; pending and excluded responses are hidden.",
   },
   {
     href: "/super_admin/standing",
     target: "#standing-cycle-filter",
     title: "Review live office scores",
-    instruction: "Choose a cycle in the highlighted selector. Select an office in the table below to see section averages and numbered evaluator scores.",
+    instruction: "Choose a cycle in the highlighted selector. Select an office in the table below to see section averages and evaluator means. Excluded responses do not contribute to these figures.",
   },
   {
     href: "/super_admin/results",
