@@ -17,6 +17,8 @@ def result_report(**overrides):
         "valid_count": 1, "excluded_count": 1, "min_completion_pct_used": 60.0,
         "warnings": {}, "module_scores": {"A": 4.0, "B": None, "C": None, "D": None},
         "module_eligible_counts": {"A": 1, "B": 0, "C": 0, "D": 0},
+        "module_contributions": {"A": {"percentage_points": 80.0, "max_points": 100.0}},
+        "office_performance_percentage": 80.0,
         "individual_responses": [{"mean_score": 4.0, "answers": [], "section_scores": []}],
         "section_scores": [{"section_id": 1, "title": "Service", "score": 4.0}],
         "questions": [], "comments": [],
@@ -655,6 +657,8 @@ class AdminResultsTests(unittest.TestCase):
         self.assertEqual(body["office_mean"], 4.0)
         self.assertEqual(body["module_means"], {"A": 4.0, "B": None, "C": None, "D": None})
         self.assertEqual(body["module_eligible_counts"], {"A": 1, "B": 0, "C": 0, "D": 0})
+        self.assertEqual(body["office_performance_percentage"], 80.0)
+        self.assertEqual(body["module_contributions"]["A"], {"percentage_points": 80.0, "max_points": 100.0})
         compute.assert_called_once_with(
             connection.db_cursor, 3, 9, cycle=cycle, include_comments=False,
         )

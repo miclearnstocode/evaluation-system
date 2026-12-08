@@ -29,13 +29,16 @@ class RegistrationProfileTests(unittest.TestCase):
             ))
             fetch.assert_not_called()
 
-    def test_central_campus_restriction_preserves_membership_rules_for_other_campuses(self):
-        target = {"id": 14, "target_type": "campus_administrator"}
-        with patch("backend.routes.evaluator.fetch_one", return_value={"membership": 1}) as fetch:
+    def test_campus_leadership_access_is_limited_to_the_evaluators_campus(self):
+        target = {
+            "id": 14, "target_type": "campus_administrator",
+            "campus_id": 19, "active": 1, "campus_active": 1,
+        }
+        with patch("backend.routes.evaluator.fetch_one") as fetch:
             self.assertFalse(_has_evaluator_target_access(None, {"id": 8, "campus_id": 28}, target))
-            fetch.assert_not_called()
             self.assertTrue(_has_evaluator_target_access(None, {"id": 9, "campus_id": 19}, target))
-            fetch.assert_called_once()
+            self.assertFalse(_has_evaluator_target_access(None, {"id": 9, "campus_id": 20}, target))
+            fetch.assert_not_called()
 
     def test_teaching_faculty_has_direct_vice_president_target_access(self):
         with patch("backend.routes.evaluator.fetch_one") as fetch:

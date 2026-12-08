@@ -112,6 +112,11 @@ class TargetResultsTests(unittest.TestCase):
         self.assertEqual(result["module_scores"], {"A": 4.0, "B": 2.0, "C": None, "D": 3.0})
         self.assertEqual(result["module_eligible_counts"], {"A": 1, "B": 1, "C": 0, "D": 1})
         self.assertEqual(result["weighted_mean"], 3.14)
+        self.assertEqual(result["office_performance_percentage"], 62.86)
+        self.assertEqual(result["module_contributions"], {
+            "A": {"percentage_points": 45.71, "max_points": 57.14},
+            "B": {"percentage_points": 17.14, "max_points": 42.86},
+        })
         self.assertEqual(result["individual_responses"][0]["mean_score"], 3.14)
 
         for satisfaction in (1, 5):
@@ -122,12 +127,19 @@ class TargetResultsTests(unittest.TestCase):
                 )
                 self.assertEqual(full["module_scores"]["D"], satisfaction)
                 self.assertEqual(full["weighted_mean"], 3.7)
+                self.assertEqual(full["office_performance_percentage"], 74.0)
+                self.assertEqual(full["module_contributions"], {
+                    "A": {"percentage_points": 32.0, "max_points": 40.0},
+                    "B": {"percentage_points": 12.0, "max_points": 30.0},
+                    "C": {"percentage_points": 30.0, "max_points": 30.0},
+                })
                 self.assertEqual(full["individual_responses"][0]["mean_score"], 3.7)
 
         self.cycle["min_completion_pct"] = 0
         satisfaction_only = self.report({"rated": {5: 5}}, sections=sections)
         self.assertEqual(satisfaction_only["module_scores"]["D"], 5)
         self.assertIsNone(satisfaction_only["weighted_mean"])
+        self.assertIsNone(satisfaction_only["office_performance_percentage"])
 
     def test_completion_is_independent_for_each_evaluators_performance_modules(self):
         sections = [

@@ -82,17 +82,26 @@ def module_totals(section_totals, modules):
     return totals
 
 
+def performance_components(totals):
+    # Redistribute weight across A–C modules with qualifying ratings.
+    # Module D never enters the performance calculation.
+    means = {
+        module: (mean, weight)
+        for module, weight in PERFORMANCE_WEIGHTS.items()
+        if (mean := totals[module].mean()) is not None
+    }
+    available_weight = sum((weight for _, weight in means.values()), Decimal(0))
+    return {
+        module: (mean * weight / available_weight, weight / available_weight)
+        for module, (mean, weight) in means.items()
+    }
+
+
 def performance_mean(totals, all_scores: WeightedScore, modules) -> Decimal | None:
     if not modules:
         return all_scores.mean()
-    # Renormalize the policy weights over the performance modules with ratings.
-    # Overall Satisfaction remains a separate outcome and never enters this mean.
-    performance = WeightedScore()
-    for module, weight in PERFORMANCE_WEIGHTS.items():
-        mean = totals[module].mean()
-        if mean is not None:
-            performance.add(mean * weight, weight)
-    return performance.mean()
+    components = performance_components(totals)
+    return sum((score for score, _ in components.values()), Decimal(0)) if components else None
 
 
 def rated_value(question, answer):

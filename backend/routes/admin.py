@@ -1197,6 +1197,8 @@ def list_super_admin_submissions():
         **_result_metadata(report),
         items=items, office_mean=report["weighted_mean"], section_means=_result_section_means(report),
         module_means=report["module_scores"], module_eligible_counts=report["module_eligible_counts"],
+        module_contributions=report["module_contributions"],
+        office_performance_percentage=report["office_performance_percentage"],
     )
 
 

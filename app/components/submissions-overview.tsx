@@ -32,6 +32,10 @@ const MODULE_AREAS = [
 type ModuleId = (typeof MODULE_AREAS)[number]["id"];
 type ModuleMeans = Partial<Record<ModuleId, number | null>>;
 type ModuleCounts = Partial<Record<ModuleId, number>>;
+type ModuleContributions = Partial<Record<Exclude<ModuleId, "D">, {
+  percentage_points: number;
+  max_points: number;
+}>>;
 type ReleaseDetails = {
   status?: string;
   valid_count?: number;
@@ -39,7 +43,8 @@ type ReleaseDetails = {
 };
 type SubmissionData = ReleaseDetails & {
   items: EvaluatorData[];
-  office_mean?: number | null;
+  office_performance_percentage?: number | null;
+  module_contributions?: ModuleContributions;
   module_means?: ModuleMeans;
   module_eligible_counts?: ModuleCounts;
 };
@@ -70,12 +75,14 @@ function scoreLabel(score: number | string | null | undefined) {
 function ModuleMeanScores({
   means,
   eligibleCounts,
-  officeMean,
+  officePercentage,
+  contributions,
   availabilityMessage,
 }: {
   means: ModuleMeans;
   eligibleCounts: ModuleCounts;
-  officeMean: number | null;
+  officePercentage: number | null;
+  contributions: ModuleContributions;
   availabilityMessage: string;
 }) {
   const scaleMaximum = Math.max(5, ...MODULE_AREAS.map(({ id }) => means[id] ?? 0));
@@ -89,14 +96,15 @@ function ModuleMeanScores({
             <p className="mt-1 text-sm text-slate-600">Module D is reported separately.</p>
           </div>
           <div>
-            <p className="text-xs font-semibold text-teal-800">Office performance mean</p>
-            <p className="text-2xl font-bold tabular-nums text-teal-950">{scoreLabel(officeMean)}</p>
+            <p className="text-xs font-semibold text-teal-800">Office performance percentage</p>
+            <p className="text-2xl font-bold tabular-nums text-teal-950">{officePercentage === null ? "—" : `${scoreLabel(officePercentage)}%`}</p>
           </div>
         </header>
         <ul className="space-y-5 px-4 py-5 sm:px-5">
           {MODULE_AREAS.map(({ id, title }) => {
             const mean = means[id] ?? null;
             const count = eligibleCounts[id];
+            const contribution = id === "D" ? undefined : contributions[id];
             const barWidth = mean === null ? 0 : Math.max(0, mean / scaleMaximum * 100);
             return (
               <li key={id} className="space-y-1.5">
@@ -109,17 +117,24 @@ function ModuleMeanScores({
                 <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-teal-600" style={{ width: `${barWidth}%` }} />
                 </div>
-                {count !== undefined && (
-                  <p className="text-xs text-slate-600">
-                    {count.toLocaleString()} eligible {count === 1 ? "evaluator" : "evaluators"}
-                  </p>
-                )}
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                  {count !== undefined && (
+                    <p className="text-slate-600">
+                      {count.toLocaleString()} eligible {count === 1 ? "evaluator" : "evaluators"}
+                    </p>
+                  )}
+                  {contribution && (
+                    <p className="font-semibold tabular-nums text-teal-800">
+                      {scoreLabel(contribution.percentage_points)}% of {Number(contribution.max_points.toFixed(2))}%
+                    </p>
+                  )}
+                </div>
               </li>
             );
           })}
         </ul>
         <div className="space-y-1 border-t border-slate-100 px-4 py-3 text-xs leading-5 text-slate-600 sm:px-5">
-          <p>The office performance mean combines A (40%), B (30%), and C (30%).</p>
+          <p>Base weights are A 40%, B 30%, and C 30%. When a module has no qualifying ratings, its weight is redistributed across the scored modules. The total uses unrounded scores.</p>
           {availabilityMessage && <p role="status">{availabilityMessage}</p>}
         </div>
       </div>
@@ -135,7 +150,8 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   const [targetId, setTargetId] = useState("");
   
   const [evaluators, setEvaluators] = useState<EvaluatorData[]>([]);
-  const [officeMean, setOfficeMean] = useState<number | null>(null);
+  const [officePercentage, setOfficePercentage] = useState<number | null>(null);
+  const [moduleContributions, setModuleContributions] = useState<ModuleContributions>({});
   const [moduleMeans, setModuleMeans] = useState<ModuleMeans>({});
   const [moduleCounts, setModuleCounts] = useState<ModuleCounts>({});
   const [releaseDetails, setReleaseDetails] = useState<ReleaseDetails>({});
@@ -192,7 +208,8 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
         if (active) {
           setEvaluators([...data.items].sort((a, b) => Number(b.submitted) - Number(a.submitted)));
           if (isSuperAdmin) {
-            setOfficeMean(data.office_mean ?? null);
+            setOfficePercentage(data.office_performance_percentage ?? null);
+            setModuleContributions(data.module_contributions ?? {});
             setModuleMeans(data.module_means ?? {});
             setModuleCounts(data.module_eligible_counts ?? {});
             setReleaseDetails({
@@ -211,7 +228,8 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   function resetSelection() {
     setError("");
     setEvaluators([]);
-    setOfficeMean(null);
+    setOfficePercentage(null);
+    setModuleContributions({});
     setModuleMeans({});
     setModuleCounts({});
     setReleaseDetails({});
@@ -383,7 +401,8 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
                   <ModuleMeanScores
                     means={moduleMeans}
                     eligibleCounts={moduleCounts}
-                    officeMean={officeMean}
+                    officePercentage={officePercentage}
+                    contributions={moduleContributions}
                     availabilityMessage={moduleAvailability}
                   />
                 </>

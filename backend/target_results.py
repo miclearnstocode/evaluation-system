@@ -12,14 +12,14 @@ if __package__:
     from .response_crypto import ascii_text, unseal
     from .scoring import (
         WeightedScore, _rounded, completed_performance_modules, counts_toward_module_score,
-        module_totals, performance_mean, performance_module_questions, rated_value, section_modules,
+        module_totals, performance_components, performance_mean, performance_module_questions, rated_value, section_modules,
     )
 else:
     from core import ApiError, _load_survey, fetch_all, fetch_one
     from response_crypto import ascii_text, unseal
     from scoring import (
         WeightedScore, _rounded, completed_performance_modules, counts_toward_module_score,
-        module_totals, performance_mean, performance_module_questions, rated_value, section_modules,
+        module_totals, performance_components, performance_mean, performance_module_questions, rated_value, section_modules,
     )
 
 
@@ -102,6 +102,8 @@ def compute_target_results(
         "weighted_mean": None,
         "section_scores": [],
         "module_scores": {},
+        "module_contributions": {},
+        "office_performance_percentage": None,
         "module_eligible_counts": {},
         "valid_count": 0,
         "excluded_count": len(responses),
@@ -188,6 +190,20 @@ def compute_target_results(
     }
     result["module_eligible_counts"] = {module: eligible_by_module[module] for module in totals_by_module}
     result["weighted_mean"] = _output_score(performance_mean(totals_by_module, aggregate, modules))
+    components = performance_components(totals_by_module)
+    if components:
+        # The evaluation modules use a five-point rating scale. Round only for display.
+        percentage_points = Decimal(100) / Decimal(5)
+        result["module_contributions"] = {
+            module: {
+                "percentage_points": _output_score(score * percentage_points),
+                "max_points": _output_score(weight * 100),
+            }
+            for module, (score, weight) in components.items()
+        }
+        result["office_performance_percentage"] = _output_score(
+            sum((score for score, _ in components.values()), Decimal(0)) * percentage_points
+        )
     result["section_scores"] = _section_scores(section_totals, sections)
     for question in (q for section in sections for q in section["questions"] if not q.get("is_archived")):
         counts = distributions.get(question["id"], {})
