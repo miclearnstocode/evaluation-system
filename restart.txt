@@ -36,3 +36,7 @@ Run it any time:
 
 bash
 ~/restart-eval.sh
+
+
+cron jobs
+/home/capsueval/start-eval.sh >/dev/null 2>&1

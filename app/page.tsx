@@ -3,8 +3,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import AuthBuilding from "./components/auth-building";
+import GoogleSignIn from "./components/google-sign-in";
+import { useRouter } from "next/navigation";
 import LegalModal, { LegalDocument } from "./components/legal-modal";
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useState } from "react";
 import { apiFetch } from "./lib/api";
 
 function EyeIcon({ open }: { open: boolean }) {
@@ -24,6 +26,8 @@ function EyeIcon({ open }: { open: boolean }) {
 }
 
 export default function LoginPage() {
+  const router = useRouter();
+  const completeGoogleProfile = useCallback(() => router.replace("/register/"), [router]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -246,6 +250,10 @@ export default function LoginPage() {
                 )}
               </button>
             </form>
+
+            <div className="mt-5">
+              <GoogleSignIn onProfile={completeGoogleProfile} />
+            </div>
 
             <div className="mt-6 flex items-center gap-3">
               <span className="h-px flex-1 bg-slate-200" aria-hidden="true" />

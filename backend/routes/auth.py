@@ -1,4 +1,5 @@
 import bcrypt
+from secrets import token_urlsafe
 from flask import Blueprint
 
 if __package__ and "." in __package__:
@@ -65,6 +66,126 @@ def _password_matches(password_hash: str, password: str) -> bool:
     if password_hash.startswith(("$2a$", "$2b$", "$2y$")):
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("ascii"))
     return check_password_hash(password_hash, password)
+
+
+def _start_evaluator_session(user_id):
+    session.clear()
+    session["user_id"] = user_id
+    session.permanent = True
+
+
+@bp.get("/api/auth/google/config")
+def google_config():
+    client_id = current_app.config["GOOGLE_CLIENT_ID"]
+    if not client_id:
+        return jsonify(client_id=None)
+    pending = _pending_google_registration()
+    if request.args.get("resume_registration") == "1" and pending:
+        return jsonify(profile=_google_registration_profile(pending))
+    nonce = session.get("google_nonce")
+    if not nonce:
+        nonce = token_urlsafe(32)
+        session["google_nonce"] = nonce
+    return jsonify(client_id=client_id, nonce=nonce)
+
+
+def _pending_google_registration():
+    pending = session.get("google_registration")
+    if pending and pending["expires"] > datetime.now(timezone.utc).timestamp():
+        return pending
+    return None
+
+
+def _google_registration_profile(identity):
+    return {
+        "status": "profile_required",
+        "email": identity["email"],
+        "first_name": identity.get("first_name", ""),
+        "last_name": identity.get("last_name", ""),
+    }
+
+
+def _verify_google_credential(credential, client_id):
+    from google.auth.exceptions import TransportError
+    from google.auth.transport.requests import Request
+    from google.oauth2.id_token import verify_oauth2_token
+
+    try:
+        return verify_oauth2_token(credential, Request(), client_id)
+    except ValueError:
+        raise ApiError("Google sign-in could not be verified. Try again.", 401) from None
+    except TransportError:
+        raise ApiError("Google sign-in is temporarily unavailable.", 503) from None
+
+
+@bp.post("/api/auth/google")
+def google_sign_in():
+    client_id = current_app.config["GOOGLE_CLIENT_ID"]
+    if not client_id:
+        raise ApiError("Google sign-in is unavailable.", 503)
+    credential = _json_body().get("credential")
+    nonce = session.get("google_nonce")
+    if not isinstance(credential, str) or not credential or not nonce:
+        raise ApiError("Reload the page and try Google sign-in again.", 401)
+    claims = _verify_google_credential(credential, client_id)
+    if claims.get("nonce") != nonce:
+        raise ApiError("Reload the page and try Google sign-in again.", 401)
+    raw_email = claims.get("email")
+    email = raw_email.strip().lower() if isinstance(raw_email, str) else ""
+    subject = claims.get("sub")
+    if (
+        claims.get("email_verified") is not True
+        or claims.get("hd") not in {"capsu.edu.ph", "student.capsu.edu.ph"}
+        or not (CAPSU_EMAIL.fullmatch(email) or STUDENT_CAPSU_EMAIL.fullmatch(email))
+        or not isinstance(subject, str)
+        or not 1 <= len(subject) <= 255
+        or not subject.isascii()
+    ):
+        raise ApiError("Sign in with your CAPSU Google Workspace account.", 403)
+
+    with connection("admin") as conn:
+        cursor = conn.cursor(dictionary=True)
+        try:
+            user = fetch_one(cursor, "SELECT id, role, active FROM users WHERE google_sub = %s", (subject,))
+            if not user:
+                user = fetch_one(
+                    cursor, "SELECT id, role, active, google_sub FROM users WHERE email = %s", (email,)
+                )
+                if user:
+                    if not user["active"] or user["role"] != "evaluator":
+                        raise ApiError("Google sign-in is available for active evaluator accounts.", 403)
+                    if user["google_sub"] or session.get("user_id") != user["id"]:
+                        raise ApiError("Sign in with your portal password first, then return to registration to link Google.", 409)
+                    cursor.execute(
+                        "UPDATE users SET google_sub = %s WHERE id = %s AND google_sub IS NULL",
+                        (subject, user["id"]),
+                    )
+                    if cursor.rowcount != 1:
+                        raise ApiError("Google could not be linked to this account. Try again.", 409)
+                    conn.commit()
+        except mysql.connector.IntegrityError as error:
+            conn.rollback()
+            if error.errno == 1062:
+                raise ApiError("That Google account is already linked.", 409) from None
+            raise
+        finally:
+            cursor.close()
+
+    if user:
+        if not user["active"] or user["role"] != "evaluator":
+            raise ApiError("Google sign-in is available for active evaluator accounts.", 403)
+        _start_evaluator_session(user["id"])
+        return jsonify(status="authenticated")
+
+    session.pop("google_nonce", None)
+    identity = {
+        "sub": subject, "email": email,
+        "first_name": claims.get("given_name", ""),
+        "last_name": claims.get("family_name", ""),
+        "expires": int(datetime.now(timezone.utc).timestamp()) + 600,
+    }
+    session["google_registration"] = identity
+    return jsonify(_google_registration_profile(identity))
 
 
 @bp.post("/api/auth/login")
@@ -206,6 +327,13 @@ def register():
     location_code = payload.get("location_code")
     years_of_service = payload.get("years_of_service")
     role_codes = {item["value"] for item in POSITION_ROLES}
+    google_identity = None
+    if payload.get("use_google") is True:
+        google_identity = _pending_google_registration()
+        if not google_identity:
+            raise ApiError("Your Google verification expired. Sign in with Google again.", 401)
+        email = google_identity["email"]
+        password = token_urlsafe(48)
 
     normalized_email = email.strip().lower() if isinstance(email, str) else ""
     if not (CAPSU_EMAIL.fullmatch(normalized_email) or STUDENT_CAPSU_EMAIL.fullmatch(normalized_email)):
@@ -324,6 +452,8 @@ def register():
                 ),
             )
             user_id = cursor.lastrowid
+            if google_identity:
+                cursor.execute("UPDATE users SET google_sub = %s WHERE id = %s", (google_identity["sub"], user_id))
             target_ids_by_code = {}
             for code in office_unit_codes:
                 office = offices_by_code[code][0]
@@ -388,4 +518,7 @@ def register():
             raise
         finally:
             cursor.close()
+    if google_identity:
+        _start_evaluator_session(user_id)
+        return jsonify(status="registered", authenticated=True), 201
     return jsonify(status="registered"), 201

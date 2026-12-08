@@ -9,6 +9,75 @@ from backend.app import ApiError, _insert_all_cycle_targets, create_app
 from backend.routes.auth import _password_matches
 
 
+class GoogleSignInTests(unittest.TestCase):
+    def setUp(self):
+        self.client = create_app({
+            "TESTING": True,
+            "SECRET_KEY": "testing",
+            "GOOGLE_CLIENT_ID": "test.apps.googleusercontent.com",
+        }).test_client()
+        config = self.client.get("/api/auth/google/config").get_json()
+        self.claims = {
+            "sub": "google-account-id",
+            "email": "leader@student.capsu.edu.ph",
+            "email_verified": True,
+            "hd": "capsu.edu.ph",
+            "nonce": config["nonce"],
+        }
+
+    def sign_in(self):
+        with patch("backend.routes.auth._verify_google_credential", return_value=self.claims):
+            return self.client.post("/api/auth/google", json={"credential": "verified-by-mock"})
+
+    def test_new_google_account_registers_and_signs_in_without_password(self):
+        db = RegistrationConnection()
+
+        @contextmanager
+        def fake_connection(*args):
+            yield db
+
+        with patch("backend.routes.auth.connection", fake_connection):
+            with patch("backend.routes.auth.fetch_one", return_value=None):
+                self.assertEqual(self.sign_in().get_json()["status"], "profile_required")
+            resumed = self.client.get("/api/auth/google/config?resume_registration=1").get_json()
+            self.assertEqual(resumed["profile"]["email"], "leader@student.capsu.edu.ph")
+            self.assertNotIn("sub", resumed["profile"])
+            result = self.client.post("/api/auth/register", json={
+                "use_google": True,
+                "email": "different@capsu.edu.ph",
+                "first_name": "Student", "last_name": "Leader",
+                "position_role": "student_leader", "location_code": "MAIN",
+            })
+        self.assertEqual(result.status_code, 201)
+        self.assertTrue(result.get_json()["authenticated"])
+        insert = next(params for query, params in db.db_cursor.executed if "INSERT INTO users" in query)
+        self.assertEqual(insert[0], "leader@student.capsu.edu.ph")
+        with self.client.session_transaction() as state:
+            self.assertEqual(state["user_id"], 42)
+            self.assertNotIn("google_registration", state)
+        self.assertNotIn("profile", self.client.get("/api/auth/google/config?resume_registration=1").get_json())
+
+    def test_linked_evaluator_signs_in_by_google_subject(self):
+        @contextmanager
+        def fake_connection(*args):
+            yield RegistrationConnection()
+
+        with patch("backend.routes.auth.connection", fake_connection), patch(
+            "backend.routes.auth.fetch_one", return_value={"id": 12, "role": "evaluator", "active": True}
+        ) as lookup:
+            self.assertEqual(self.sign_in().get_json()["status"], "authenticated")
+        self.assertEqual(lookup.call_args.args[-1], ("google-account-id",))
+        with self.client.session_transaction() as state:
+            self.assertEqual(state["user_id"], 12)
+
+    def test_requires_workspace_domain_and_session_nonce(self):
+        self.claims["hd"] = "other.example"
+        self.assertEqual(self.sign_in().status_code, 403)
+        self.claims["hd"] = "capsu.edu.ph"
+        self.claims["nonce"] = "different"
+        self.assertEqual(self.sign_in().status_code, 401)
+
+
 class RegistrationCursor:
     def __init__(self):
         self.query = ""

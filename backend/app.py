@@ -26,6 +26,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_mapping(
         SECRET_KEY=os.getenv("SECRET_KEY"),
+        GOOGLE_CLIENT_ID=os.getenv("GOOGLE_CLIENT_ID", "").strip(),
         SUBMISSION_DATA_KEY=os.getenv("SUBMISSION_DATA_KEY"),
         FRONTEND_ORIGINS=[
             item.strip()

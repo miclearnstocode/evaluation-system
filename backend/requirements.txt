@@ -3,3 +3,5 @@ bcrypt>=4.1,<6
 mysql-connector-python>=9.4,<10
 python-dotenv>=1.1,<2
 cryptography>=46,<51
+google-auth>=2,<3
+requests>=2,<3
