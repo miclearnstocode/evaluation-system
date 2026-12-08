@@ -36,7 +36,6 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             if item.strip()
         ],
         COOKIE_SECURE=os.getenv("COOKIE_SECURE", "0") == "1",
-        MIN_RESULT_COUNT=int(os.getenv("MIN_RESULT_COUNT", "5")),
         MAX_CONTENT_LENGTH=64 * 1024,
         DB_FACTORY=_connect,
         TESTING=False,
@@ -57,8 +56,6 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         if configured_key == app.config["SECRET_KEY"]:
             raise RuntimeError("Use a separate key for SUBMISSION_DATA_KEY.")
         app.config["RESPONSE_KEY_BYTES"] = response_key(configured_key)
-    if app.config["MIN_RESULT_COUNT"] < 2:
-        raise RuntimeError("MIN_RESULT_COUNT must be at least 2.")
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",

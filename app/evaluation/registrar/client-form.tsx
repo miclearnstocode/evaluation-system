@@ -678,13 +678,13 @@ export default function EvaluationForm({
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="rounded-2xl bg-teal-50 p-5 text-center">
-                    <p className="text-sm font-medium text-teal-900">Mean score</p>
+                    <p className="text-sm font-medium text-teal-900">Performance score</p>
                     <p className="mt-2 text-3xl font-bold text-teal-950">
                       {submissionResult.mean_score?.toFixed(2) ?? "N/A"}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-slate-50 p-5 text-center">
-                    <p className="text-sm font-medium text-slate-700">Total score</p>
+                    <p className="text-sm font-medium text-slate-700">Total rated points</p>
                     <p className="mt-2 text-3xl font-bold text-slate-900">
                       {submissionResult.total_score?.toFixed(2) ?? "N/A"}
                     </p>
@@ -713,7 +713,7 @@ export default function EvaluationForm({
                                 ? "N/A"
                                 : typeof score === "number"
                                   ? `${score.toFixed(2)} points`
-                                  : "Not answered";
+                                  : isAnswered(answers[question.id]) ? "Not scored" : "Not answered";
                           return (
                             <li key={question.id} className="flex items-start justify-between gap-4 py-3 text-sm">
                               <span className="text-slate-700">{question.question_text}</span>

@@ -7,18 +7,26 @@ from unittest.mock import patch
 from mysql.connector import IntegrityError
 
 from backend.app import create_app
-from backend.response_crypto import response_link, seal
+from backend.response_crypto import response_link
 from backend.core import _load_survey
 
 
-def encrypted(app, field, payload):
-    with app.app_context():
-        return seal(field, payload)
+def result_report(**overrides):
+    return {
+        "status": "released", "weighted_mean": 4.0,
+        "valid_count": 1, "excluded_count": 1, "min_completion_pct_used": 60.0,
+        "warnings": {}, "module_scores": {"A": 4.0, "B": None, "C": None, "D": None},
+        "module_eligible_counts": {"A": 1, "B": 0, "C": 0, "D": 0},
+        "individual_responses": [{"mean_score": 4.0, "answers": [], "section_scores": []}],
+        "section_scores": [{"section_id": 1, "title": "Service", "score": 4.0}],
+        "questions": [], "comments": [],
+        **overrides,
+    }
 
 
-def linked_scores(app, token, scores):
-    with app.app_context():
-        return {"score_link_token": response_link(token), "score_payload": seal("scores", scores)}
+def result_comment(body="Please contact me at evaluator@capsu.edu.ph", **overrides):
+    return {"id": 44, "question_id": 12, "question": "Additional comments", "body": body,
+            "status": "pending", **overrides}
 
 
 class ResultsCursor:
@@ -50,6 +58,59 @@ class ResultsConnection:
 
 
 class AdminResultsTests(unittest.TestCase):
+    def test_participation_report_includes_target_and_evaluator_offices(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = ResultsConnection()
+        targets = [
+            {
+                "id": 9,
+                "target_type": "office",
+                "target_name": "Office Alpha",
+                "target_office": "Office Alpha",
+                "submitted": 1,
+            },
+            {
+                "id": 10,
+                "target_type": "director",
+                "target_name": "Director Beta",
+                "target_office": None,
+                "submitted": 0,
+            },
+        ]
+        evaluator_offices = [
+            {"target_id": 9, "office_name": "Office One"},
+            {"target_id": 9, "office_name": "Office Two"},
+        ]
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch(
+            "backend.core._current_user", return_value={"id": 1, "role": "admin"}
+        ), patch("backend.routes.admin.connection", fake_connection), patch(
+            "backend.routes.admin.fetch_one",
+            return_value={"id": 3, "name": "Cycle", "status": "open"},
+        ), patch(
+            "backend.routes.admin.fetch_all",
+            side_effect=[targets, evaluator_offices, [{"id": 2}, {"id": 3}]],
+        ) as fetch_all:
+            client = app.test_client()
+            with client.session_transaction() as session:
+                session["user_id"] = 1
+            response = client.get("/api/admin/participation?cycle_id=3")
+
+        self.assertEqual(response.status_code, 200)
+        items = response.get_json()["items"]
+        self.assertEqual(items[0]["target_office"], "Office Alpha")
+        self.assertEqual(items[0]["evaluator_offices"], ["Office One", "Office Two"])
+        self.assertEqual(items[1]["evaluator_offices"], [])
+        self.assertEqual(items[0]["eligible"], 2)
+        office_query = fetch_all.call_args_list[1].args[1]
+        self.assertIn("FROM participation p", office_query)
+        self.assertIn("JOIN user_office_assignments ua ON ua.user_id = p.user_id", office_query)
+        self.assertNotIn("p.user_id,", office_query)
+
     def test_evaluator_response_access_changes_are_audited(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
@@ -401,64 +462,21 @@ class AdminResultsTests(unittest.TestCase):
     def test_super_admin_standing_includes_section_and_evaluator_means(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
-        cycle = {
-            "id": 3,
-            "name": "Current cycle",
-            "survey_id": 4,
-            "status": "closed",
-        }
-        targets = [
-            {
-                "target_id": 9,
-                "target_name": "Office Alpha",
-                "target_type": "director",
-                "campus_id": None,
-                "campus_name": None,
-                "is_central": 1,
-            }
-        ]
-        score_rows = [
-            linked_scores(app, "included", {
-                "total_score": 8.0,
-                "mean_score": 4.0,
-                "section_scores": [{"section_id": 1, "title": "Service", "score": 8.0}],
-            }),
-            linked_scores(app, "excluded", {
-                "total_score": 4.0,
-                "mean_score": 2.0,
-                "section_scores": [{"section_id": 1, "title": "Service", "score": 4.0}],
-            }),
-        ]
-
-        for row in score_rows:
-            # MySQL Connector's Python implementation returns ASCII binary columns this way.
-            row["score_link_token"] = bytearray(row["score_link_token"], "ascii")
-            row["score_payload"] = bytearray(row["score_payload"], "ascii")
+        cycle = {"id": 3, "name": "Cycle", "survey_id": 4, "status": "closed"}
+        target = {"target_id": 9, "target_name": "Office Alpha"}
+        survey = {"sections": []}
 
         @contextmanager
         def fake_connection(*args):
             yield connection
 
-        def fake_fetch_all(cursor, query, parameters=()):
-            if "FROM eval_cycles" in query:
-                return [cycle]
-            if "FROM sections" in query:
-                return [{"id": 1, "title": "Service"}]
-            if "FROM participation" in query:
-                self.assertIn("response_enabled = 1", query)
-                return [{"target_id": 9, "submission_token": "included"}]
-            if "FROM evaluator_response_scores" in query:
-                self.assertNotIn("email", query)
-                return score_rows
-            if "FROM cycle_targets" in query:
-                return targets
-            raise AssertionError(f"Unexpected query: {query}")
-
-        with patch(
-            "backend.core._current_user", return_value={"id": 1, "role": "super_admin"}
-        ), patch("backend.routes.admin.connection", fake_connection), patch(
-            "backend.routes.admin.fetch_all", side_effect=fake_fetch_all
-        ), patch("backend.routes.admin._audit"):
+        with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
+            "backend.routes.admin.connection", fake_connection
+        ), patch("backend.routes.admin.fetch_all", side_effect=[[cycle], [target]]) as fetch_all, patch(
+            "backend.routes.admin._load_survey", return_value=survey
+        ), patch("backend.routes.admin.compute_target_results", return_value=result_report()) as compute, patch(
+            "backend.routes.admin._audit"
+        ):
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
@@ -468,12 +486,11 @@ class AdminResultsTests(unittest.TestCase):
         item = response.get_json()["items"][0]
         self.assertEqual(item["office_mean_score"], 4.0)
         self.assertEqual(item["response_count"], 1)
-        self.assertEqual(item["section_means"], [
-            {"section_id": 1, "title": "Service", "mean_score": 8.0},
-        ])
-        self.assertEqual(item["evaluator_means"], [
-            {"evaluator_number": 1, "mean_score": 4.0},
-        ])
+        self.assertEqual(item["excluded_count"], 1)
+        self.assertEqual(item["section_means"], [{"section_id": 1, "title": "Service", "mean_score": 4.0}])
+        self.assertEqual(item["evaluator_means"], [{"evaluator_number": 1, "mean_score": 4.0}])
+        compute.assert_called_once_with(connection.db_cursor, 3, 9, cycle=cycle, survey=survey, include_comments=False)
+        self.assertTrue(all("participation" not in call.args[1] for call in fetch_all.call_args_list))
 
     def test_super_admin_result_options_include_only_active_cycle_targets(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
@@ -607,131 +624,64 @@ class AdminResultsTests(unittest.TestCase):
         )
         self.assertEqual(audit_entry[:4], (1, "disable", "evaluator_response", "7:3:9"))
 
-    def test_super_admin_submission_list_excludes_disabled_scores_from_means(self):
+    def test_super_admin_submission_list_shows_only_released_responses(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
         cycle = {"id": 3, "status": "closed", "survey_id": 4}
-        items = [
-            {"submitted": 1, "response_enabled": 1, "submission_token": "included"},
-            {"submitted": 0, "response_enabled": None, "submission_token": None},
-            {"submitted": 1, "response_enabled": 0, "submission_token": "excluded"},
-        ]
-        score_rows = [
-            linked_scores(app, "included", {
-                "total_score": 155.0,
-                "mean_score": 22.14,
-                "section_scores": [
-                    {"section_id": 11, "title": "Service", "score": 18.0},
-                    {"section_id": 12, "title": "Support", "score": 24.0},
-                ],
-            }),
-            linked_scores(app, "excluded", {
-                "total_score": 300.0,
-                "mean_score": 40.0,
-                "section_scores": [{"section_id": 11, "title": "Service", "score": 40.0}],
-            }),
-        ]
-        sections = [
-            {"id": 11, "title": "Service"},
-            {"id": 12, "title": "Support"},
-            {"id": 13, "title": "Facilities"},
-        ]
 
         @contextmanager
         def fake_connection(*args):
             yield connection
 
-        def fake_fetch_all(cursor, query, parameters=()):
-            if "FROM sections" in query:
-                return sections
-            if "FROM evaluator_response_scores" in query:
-                return score_rows
-            return items
-
-        with patch(
-            "backend.core._current_user", return_value={"id": 1, "role": "super_admin"}
-        ), patch("backend.routes.admin.connection", fake_connection), patch(
-            "backend.routes.admin.fetch_one",
-            side_effect=[cycle, {"target_name": "Office Alpha"}],
-        ), patch(
-            "backend.routes.admin._load_cycle_target",
-            return_value={"target_name": "Office Alpha"},
-        ), patch("backend.routes.admin.fetch_all", side_effect=fake_fetch_all), patch(
+        with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
+            "backend.routes.admin.connection", fake_connection
+        ), patch("backend.routes.admin.load_result_cycle", return_value=cycle), patch(
+            "backend.routes.admin._load_cycle_target", return_value={"target_name": "Office Alpha"}
+        ), patch("backend.routes.admin.compute_target_results", return_value=result_report()) as compute, patch(
             "backend.routes.admin._audit"
         ):
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
-            response = client.get(
-                "/api/admin/super-admin/submissions?cycle_id=3&target_id=9"
-            )
+            response = client.get("/api/admin/super-admin/submissions?cycle_id=3&target_id=9")
 
         self.assertEqual(response.status_code, 200)
         body = response.get_json()
-        self.assertEqual(body["items"][0]["total_score"], 155.0)
-        self.assertEqual(body["items"][0]["mean_score"], 22.14)
-        self.assertEqual(body["items"][2]["total_score"], None)
-        self.assertEqual(body["items"][2]["mean_score"], None)
-        self.assertEqual([item["evaluator_number"] for item in body["items"]], [1, 2, 3])
-        self.assertEqual([item["response_enabled"] for item in body["items"]], [True, False, False])
-        self.assertEqual(
-            set(body["items"][0]),
-            {"evaluator_number", "submitted", "response_enabled", "total_score", "mean_score"},
+        self.assertEqual(body["items"], [{
+            "evaluator_number": 1, "submitted": True, "response_enabled": True,
+            "total_score": None, "mean_score": 4.0,
+        }])
+        self.assertEqual(body["excluded_count"], 1)
+        self.assertEqual(body["office_mean"], 4.0)
+        self.assertEqual(body["module_means"], {"A": 4.0, "B": None, "C": None, "D": None})
+        self.assertEqual(body["module_eligible_counts"], {"A": 1, "B": 0, "C": 0, "D": 0})
+        compute.assert_called_once_with(
+            connection.db_cursor, 3, 9, cycle=cycle, include_comments=False,
         )
-        self.assertEqual(body["office_mean"], 22.14)
-        self.assertEqual(body["section_means"], [
-            {"section_id": 11, "title": "Service", "mean_score": 18.0},
-            {"section_id": 12, "title": "Support", "mean_score": 24.0},
-            {"section_id": 13, "title": "Facilities", "mean_score": None},
-        ])
 
     def test_super_admin_can_view_anonymous_comments_for_an_office(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
-        token = "123e4567-e89b-12d3-a456-426614174000"
-        cycle = {
-            "status": "closed",
-            "opens_at": datetime(2026, 1, 1),
-            "closes_at": datetime(2026, 2, 1),
-        }
-        comments = [
-            {
-                "id": 44,
-                "question_id": 12,
-                "question": "Additional comments",
-                "body": encrypted(app, "comment", "Please contact me at evaluator@capsu.edu.ph"),
-                "status": "pending",
-            }
-        ]
+        report = result_report(comments=[result_comment(), result_comment("Hidden comment", status="hidden")])
 
         @contextmanager
         def fake_connection(*args):
             yield connection
 
-        with patch(
-            "backend.core._current_user", return_value={"id": 1, "role": "super_admin"}
-        ), patch("backend.routes.admin.connection", fake_connection), patch(
-            "backend.routes.admin.fetch_one",
-            return_value=cycle,
-        ), patch(
-            "backend.routes.admin._load_cycle_target",
-            return_value={"target_name": "Office Alpha"},
-        ), patch(
-            "backend.routes.admin.fetch_all", return_value=comments
-        ), patch("backend.routes.admin._audit"):
+        with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
+            "backend.routes.admin.connection", fake_connection
+        ), patch("backend.routes.admin.load_result_cycle", return_value={"id": 3}), patch(
+            "backend.routes.admin._load_cycle_target", return_value={"target_name": "Office Alpha"}
+        ), patch("backend.routes.admin.compute_target_results", return_value=report), patch("backend.routes.admin._audit"):
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
             response = client.get("/api/admin/super-admin/comments?cycle_id=3&target_id=9")
-            old_response = client.get(f"/api/admin/super-admin/submissions/{token}/comments")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.get_json()["items"][0]["body"],
-            "Please contact me at [email redacted]",
-        )
-        self.assertEqual(set(response.get_json()["items"][0]), {"question", "body"})
-        self.assertIn(old_response.status_code, {404, 405})
+        self.assertEqual(response.get_json()["items"], [
+            {"question": "Additional comments", "body": "Please contact me at [email redacted]"},
+        ])
 
     def test_super_admin_office_comments_route_requires_super_admin(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
@@ -884,127 +834,32 @@ class AdminResultsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_submission_review_returns_content_without_identity_or_token(self):
-
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
-
         connection = ResultsConnection()
-
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-
         token = "123e4567-e89b-12d3-a456-426614174000"
-
-
+        report = result_report(comments=[result_comment("evaluator@capsu.edu.ph")])
 
         @contextmanager
-
         def fake_connection(*args):
-
             yield connection
 
-
-
         with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
-
             "backend.routes.admin.connection", fake_connection
-
-        ), patch(
-
-            "backend.routes.admin.fetch_one",
-
-            side_effect=[
-
-                {"cycle_id": 3, "target_id": 9},
-
-                {
-
-                    "status": "open",
-
-                    "opens_at": now - timedelta(minutes=1),
-
-                    "closes_at": now + timedelta(minutes=1),
-
-                },
-
-            ],
-
-        ), patch(
-
-            "backend.routes.admin.fetch_all",
-
-            side_effect=[
-
-                [
-
-                    {
-
-                        "question_id": 12,
-
-                        "answer_payload": encrypted(app, "answer", {
-                            "value": "Please email evaluator@capsu.edu.ph",
-                            "score": None,
-                        }),
-
-                        "prompt": "Additional comments",
-
-                        "question_type": "text",
-
-                    }
-
-                ],
-
-                [
-
-                    {
-
-                        "id": 44,
-
-                        "question_id": 12,
-
-                        "question": "Additional comments",
-
-                        "comment_text": encrypted(app, "comment", "evaluator@capsu.edu.ph"),
-
-                        "status": "pending",
-
-                    }
-
-                ],
-
-            ],
-
-        ) as fetch_all, patch("backend.routes.admin._audit"):
-
+        ), patch("backend.routes.admin.fetch_one", return_value={"cycle_id": 3, "target_id": 9}) as fetch, patch(
+            "backend.routes.admin.compute_target_results", return_value=report
+        ) as compute, patch("backend.routes.admin._audit"):
             client = app.test_client()
-
             with client.session_transaction() as session:
-
                 session["user_id"] = 1
-
-            response = client.post(
-
-                "/api/admin/submissions/review",
-
-                json={"submission_token": token},
-
-            )
-
-
+            response = client.post("/api/admin/submissions/review", json={"submission_token": token})
 
         self.assertEqual(response.status_code, 200)
-
-        body = response.get_json()
-
-        self.assertEqual(body["answers"][0]["answer"], "Please email [email redacted]")
-
-        self.assertEqual(body["comments"][0]["comment_text"], "[email redacted]")
-
+        self.assertEqual(response.get_json()["comments"][0]["comment_text"], "[email redacted]")
         self.assertNotIn(token, response.get_data(as_text=True))
-
         self.assertNotIn("user_id", response.get_data(as_text=True))
-
-        self.assertTrue(all("participation" not in call.args[1] and "users" not in call.args[1] for call in fetch_all.call_args_list))
-
-
+        self.assertNotIn("participation", fetch.call_args.args[1])
+        with app.app_context():
+            compute.assert_called_once_with(connection.db_cursor, 3, 9, submission_link=response_link(token))
 
     def test_submission_delete_removes_linked_ciphertext_and_updates_counts(self):
 
@@ -1071,46 +926,33 @@ class AdminResultsTests(unittest.TestCase):
 
 
 
-    def test_open_cycle_comments_are_visible_as_they_arrive(self):
+    def test_admin_comments_require_released_results(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        cycle = {
-            "id": 3,
-            "status": "open",
-            "opens_at": now - timedelta(minutes=1),
-            "closes_at": now + timedelta(minutes=1),
-            "min_responses": 5,
-        }
-        comment = {
-            "id": 12,
-            "question_id": 12,
-            "body": encrypted(app, "comment", "Please contact me at evaluator@capsu.edu.ph"),
-            "status": "pending",
-            "question_text": "Additional comments",
-        }
+        reports = [
+            result_report(status="no_valid_responses", comments=[]),
+            result_report(comments=[result_comment(), result_comment("Approved", status="approved")]),
+        ]
 
         @contextmanager
         def fake_connection(*args):
             yield connection
 
         with patch("backend.core._current_user", return_value={"id": 1, "role": "admin"}), patch(
-            "backend.routes.admin.connection",
-            fake_connection,
-        ), patch("backend.routes.admin.fetch_one", return_value=cycle), patch(
-            "backend.routes.admin._load_cycle_target",
-            return_value={"target_name": "Office Alpha"},
-        ), patch("backend.routes.admin.fetch_all", return_value=[comment]), patch("backend.routes.admin._audit"):
+            "backend.routes.admin.connection", fake_connection
+        ), patch("backend.routes.admin.load_result_cycle", return_value={"id": 3}), patch(
+            "backend.routes.admin._load_cycle_target", return_value={"target_name": "Office Alpha"}
+        ), patch("backend.routes.admin.compute_target_results", side_effect=reports), patch("backend.routes.admin._audit"):
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
-            response = client.get("/api/admin/comments?cycle_id=3&target_id=9")
+            before = client.get("/api/admin/comments?cycle_id=3&target_id=9")
+            after = client.get("/api/admin/comments?cycle_id=3&target_id=9")
 
-        self.assertEqual(response.status_code, 200)
-        body = response.get_json()
-        self.assertEqual(len(body["items"]), 1)
-        self.assertEqual(body["items"][0]["body"], "Please contact me at [email redacted]")
-        self.assertNotIn("minimum", body)
+        self.assertEqual(before.status_code, 200)
+        self.assertEqual(before.get_json(), {"items": [], "status": "no_valid_responses"})
+        self.assertEqual(after.status_code, 200)
+        self.assertEqual([row["body"] for row in after.get_json()["items"]], ["Please contact me at [email redacted]"])
 
     def test_open_cycle_comments_can_be_moderated(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
@@ -1145,124 +987,38 @@ class AdminResultsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {"status": "approved"})
 
-    def test_open_cycle_results_exclude_not_applicable_and_hide_identity(self):
+    def test_results_preserve_release_status_and_do_not_expose_comment_ids(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
-        cycle = {
-            "id": 3,
-            "survey_id": 4,
-            "name": "Current evaluation",
-            "status": "open",
-            "closes_at": "2099-01-01 00:00:00",
-            "min_responses": 5,
-        }
-        survey = {
-            "sections": [
-                {
-                    "questions": [
-                        {
-                            "id": 11,
-                            "question_text": "Service rating",
-                            "type": "rating",
-                            "options": [],
-                        },
-                        {
-                            "id": 12,
-                            "question_text": "Additional comments",
-                            "type": "text",
-                            "options": [],
-                        },
-                    ],
-                },
-            ],
-        }
+        reports = [
+            result_report(status="no_valid_responses", weighted_mean=None, valid_count=0,
+                          individual_responses=[], section_scores=[]),
+            result_report(comments=[result_comment()]),
+        ]
 
         @contextmanager
         def fake_connection(*args):
             yield connection
 
         with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
-            "backend.routes.admin.connection",
-            fake_connection,
-        ), patch("backend.routes.admin.fetch_one", return_value=cycle), patch(
-            "backend.routes.admin._load_cycle_target",
-            return_value={"target_name": "Office Alpha"},
-        ), patch(
-            "backend.routes.admin.fetch_all",
-            side_effect=[
-                [{"total": 2}],
-                [
-                    {
-                        "response_id": "private-response-id",
-                        "question_id": 11,
-                        "answer_payload": encrypted(app, "answer", {"value": 4, "score": 8.0}),
-                    },
-                    {
-                        "response_id": "private-response-id",
-                        "question_id": 12,
-                        "answer_payload": encrypted(app, "answer", {
-                            "value": "Please email me at mmestorque@capsu.edu.ph", "score": None,
-                        }),
-                    },
-                    {
-                        "response_id": "unscored-response",
-                        "question_id": 11,
-                        "answer_payload": encrypted(app, "answer", {"value": "N/A", "score": None}),
-                    },
-                ],
-                [
-                    {
-                        "response_id": "private-response-id",
-                        "score_payload": encrypted(app, "scores", {
-                            "total_score": 8.0,
-                            "mean_score": 4.0,
-                            "section_scores": [
-                                {"section_id": 1, "title": "Service", "score": 8.0},
-                                {"section_id": 2, "title": "Comments", "score": 0.0},
-                            ],
-                        }),
-                    },
-                    {
-                        "response_id": "unscored-response",
-                        "score_payload": encrypted(app, "scores", {
-                            "total_score": None, "mean_score": None, "section_scores": [],
-                        }),
-                    },
-                ],
-            ],
-        ) as fetch_all, patch(
-            "backend.routes.admin._load_survey",
-            return_value=survey,
-        ) as load_survey, patch("backend.routes.admin._audit"):
+            "backend.routes.admin.connection", fake_connection
+        ), patch("backend.routes.admin.load_result_cycle", return_value={"id": 3, "name": "Cycle"}), patch(
+            "backend.routes.admin._load_cycle_target", return_value={"target_name": "Office Alpha"}
+        ), patch("backend.routes.admin.compute_target_results", side_effect=reports), patch("backend.routes.admin._audit"):
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
-            response = client.get("/api/admin/results?cycle_id=3&target_id=9")
+            before = client.get("/api/admin/results?cycle_id=3&target_id=9").get_json()
+            after = client.get("/api/admin/results?cycle_id=3&target_id=9").get_json()
 
-        self.assertEqual(response.status_code, 200)
-        body = response.get_json()
-        self.assertTrue(body["released"])
-        self.assertEqual(body["response_count"], 2)
-        self.assertEqual(body["minimum"], 1)
-        self.assertEqual(body["questions"][0]["distribution"], [{"value": 4, "label": "4", "count": 1}])
-        self.assertIsInstance(body["questions"][0]["mean"], float)
-        self.assertEqual(body["questions"][0]["mean"], 4.0)
-        self.assertNotIn("comments", body["questions"][1])
-        self.assertEqual(len(body["individual_responses"]), 2)
-        self.assertEqual(body["individual_responses"][1]["answers"], [
-            {"question": "Service rating", "answer": "N/A", "score": None},
+        self.assertFalse(before["released"])
+        self.assertEqual(before["response_count"], 0)
+        self.assertEqual(before["comments"], [])
+        self.assertTrue(after["released"])
+        self.assertEqual(after["weighted_mean"], 4.0)
+        self.assertEqual(after["comments"], [
+            {"question": "Additional comments", "body": "Please contact me at [email redacted]"},
         ])
-        self.assertIsNone(body["individual_responses"][1]["mean_score"])
-        self.assertEqual(len(body["individual_responses"][0]["answers"]), 1)
-        self.assertEqual(body["individual_responses"][0]["total_score"], 8.0)
-        self.assertEqual(body["individual_responses"][0]["mean_score"], 4.0)
-        self.assertEqual(body["individual_responses"][0]["section_scores"][0]["score"], 8.0)
-        self.assertEqual(body["individual_responses"][0]["answers"][0]["score"], 8.0)
-        self.assertNotIn("Please email me", response.get_data(as_text=True))
-        self.assertNotIn("private-response-id", response.get_data(as_text=True))
-        self.assertNotIn("mmestorque@capsu.edu.ph", response.get_data(as_text=True))
-        self.assertFalse(any("FROM comments" in call.args[1] for call in fetch_all.call_args_list))
-        load_survey.assert_called_once_with(connection.db_cursor, 4)
 
 
 if __name__ == "__main__":

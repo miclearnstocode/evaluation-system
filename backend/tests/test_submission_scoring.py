@@ -74,7 +74,7 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
                             "id": 2,
                             "type": "single_choice",
                             "required": True,
-                            "options": [{"id": 21, "points": Decimal("2.50")}],
+                            "options": [{"id": 21, "label": "Option", "points": Decimal("2.50")}],
                         },
                     ],
                 },
@@ -124,10 +124,10 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
         response_body = response.get_json()
         self.assertEqual(response_body["status"], "submitted")
         self.assertEqual(response_body["total_score"], 13.5)
-        self.assertEqual(response_body["mean_score"], 6.75)
+        self.assertEqual(response_body["mean_score"], 2.25)
         self.assertEqual(
             [section["score"] for section in response_body["section_scores"]],
-            [10.5, 3.0],
+            [3.5, 1.0],
         )
         self.assertEqual(response_body["question_scores"], {
             "1": 8.0,
@@ -146,9 +146,9 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
         with app.app_context():
             saved_scores = unseal("scores", score_insert[4])
         self.assertEqual(saved_scores["total_score"], 13.5)
-        self.assertEqual(saved_scores["mean_score"], 6.75)
+        self.assertEqual(saved_scores["mean_score"], 2.25)
         self.assertEqual(saved_scores["section_count"], 2)
-        self.assertEqual([section["score"] for section in saved_scores["section_scores"]], [10.5, 3.0])
+        self.assertEqual([section["score"] for section in saved_scores["section_scores"]], [3.5, 1.0])
 
         answer_insert = next(
             parameters
@@ -209,7 +209,9 @@ class EvaluationTargetAccessTests(unittest.TestCase):
         }
         with patch("backend.core._current_user", return_value=self.user), patch(
             "backend.routes.evaluator.connection", self.fake_connection
-        ), patch("backend.routes.evaluator.fetch_all", side_effect=[[cycle], [self.target]]) as fetch_all, patch(
+        ), patch(
+            "backend.routes.evaluator.fetch_all", side_effect=[[cycle], [self.target], []]
+        ) as fetch_all, patch(
             "backend.routes.evaluator.fetch_one", return_value=None
         ), patch("backend.routes.evaluator._cycle_is_open", return_value=True), patch(
             "backend.routes.evaluator._cycle_user_eligible", return_value=False
@@ -230,7 +232,9 @@ class EvaluationTargetAccessTests(unittest.TestCase):
     def test_target_list_returns_selected_memberships_when_no_cycle_is_open(self):
         with patch("backend.core._current_user", return_value=self.user), patch(
             "backend.routes.evaluator.connection", self.fake_connection
-        ), patch("backend.routes.evaluator.fetch_all", side_effect=[[], [self.target]]) as fetch_all, patch(
+        ), patch(
+            "backend.routes.evaluator.fetch_all", side_effect=[[], [self.target], []]
+        ) as fetch_all, patch(
             "backend.routes.evaluator.fetch_one"
         ) as fetch_one:
             response = self.authenticated_client().get("/api/evaluator/targets")
@@ -256,6 +260,152 @@ class EvaluationTargetAccessTests(unittest.TestCase):
             ],
         )
         fetch_one.assert_not_called()
+
+    def test_target_list_includes_campus_leadership_for_the_users_campus(self):
+        user = {**self.user, "position_role": "student_leader"}
+        campus_targets = [
+            {
+                **self.target,
+                "target_id": 20,
+                "target_type": "campus_administrator",
+                "target_name": "Campus Administrator",
+                "campus_id": user["campus_id"],
+            },
+            {
+                **self.target,
+                "target_id": 21,
+                "target_type": "satellite_college_director",
+                "target_name": "Satellite Director",
+                "campus_id": user["campus_id"],
+            },
+        ]
+        existing_office_target = {
+            **self.target,
+            "target_id": 22,
+            "target_type": "office",
+            "target_name": "Existing Office",
+        }
+        with patch("backend.core._current_user", return_value=user), patch(
+            "backend.routes.evaluator.connection", self.fake_connection
+        ), patch(
+            "backend.routes.evaluator.fetch_all",
+            side_effect=[[], [self.target], campus_targets, [existing_office_target]],
+        ) as fetch_all:
+            response = self.authenticated_client().get("/api/evaluator/targets")
+
+        self.assertEqual(response.status_code, 200)
+        items = response.get_json()["items"]
+        self.assertEqual(
+            {item["target_type"] for item in items},
+            {"director", "campus_administrator", "satellite_college_director", "office"},
+        )
+        query, parameters = fetch_all.call_args_list[2].args[1:]
+        self.assertIn("tc.campus_id = %s", query)
+        self.assertIn("tc.target_type IN (%s, %s)", query)
+        self.assertIn("tc.active = 1 AND c.active = 1", query)
+        self.assertEqual(parameters, ("campus_administrator", "satellite_college_director", user["campus_id"]))
+
+    def test_campus_leadership_access_requires_matching_active_campus(self):
+        cycle = {"id": 3, "survey_id": 4, "status": "open"}
+        survey = {"status": "published", "title": "Survey", "description": None, "sections": []}
+        for target_type in ("campus_administrator", "satellite_college_director"):
+            access_cases = (
+                (self.user["campus_id"], 1, 200),
+                (self.user["campus_id"], 0, 403),
+                (5, 1, 403),
+            )
+            for target_campus_id, campus_active, expected_status in access_cases:
+                with self.subTest(
+                    target_type=target_type,
+                    target_campus_id=target_campus_id,
+                    campus_active=campus_active,
+                ), patch(
+                    "backend.core._current_user", return_value=self.user
+                ), patch("backend.routes.evaluator.connection", self.fake_connection), patch(
+                    "backend.routes.evaluator.fetch_one", side_effect=[cycle, None]
+                ), patch("backend.routes.evaluator._cycle_is_open", return_value=True), patch(
+                    "backend.routes.evaluator._load_evaluator_target",
+                    return_value={
+                        "id": 20,
+                        "target_type": target_type,
+                        "target_name": "Campus Leadership Target",
+                        "campus_id": target_campus_id,
+                        "campus_active": campus_active,
+                        "active": 1,
+                    },
+                ), patch(
+                    "backend.routes.evaluator._load_survey", return_value=survey
+                ) as load_survey:
+                    response = self.authenticated_client().get(
+                        "/api/evaluator/targets/20/form?cycle_id=3"
+                    )
+
+                self.assertEqual(response.status_code, expected_status)
+                self.assertEqual(load_survey.called, expected_status == 200)
+
+    def test_central_office_list_loads_eligible_targets_outside_own_assignments(self):
+        user = {**self.user, "campus_id": 28, "position_role": "non_teaching_staff"}
+        types = ["director", "vice_president", "rde_director", "office"]
+        targets = [{**self.target, "target_id": index, "target_type": kind}
+                   for index, kind in enumerate(types, start=1)]
+        with patch("backend.core._current_user", return_value=user), patch(
+            "backend.routes.evaluator.connection", self.fake_connection
+        ), patch(
+            "backend.routes.evaluator.fetch_all", side_effect=[[], targets]
+        ) as fetch:
+            response = self.authenticated_client().get("/api/evaluator/targets")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["target_type"] for row in response.get_json()["items"]], types)
+        _, query, params = fetch.call_args.args
+        self.assertIn("tc.active = 1", query)
+        self.assertIn("AND NOT EXISTS (SELECT 1 FROM user_office_assignments", query)
+        self.assertIn("FIND_IN_SET(%s, o.evaluator_roles)", query)
+        self.assertEqual(params, ("director", "vice_president", "rde_director", "office", "non_teaching_staff", user["id"]))
+
+    def test_central_office_cannot_open_or_submit_its_own_director_form(self):
+        user = {**self.user, "campus_id": 28}
+        cycle = {"id": 3, "survey_id": 4, "status": "open"}
+        with patch("backend.core._current_user", return_value=user), patch(
+            "backend.routes.evaluator.connection", self.fake_connection
+        ), patch("backend.routes.evaluator.fetch_one", return_value=cycle), patch(
+            "backend.routes.evaluator._cycle_is_open", return_value=True
+        ), patch(
+            "backend.routes.evaluator._load_evaluator_target", return_value={"id": 9, "target_type": "director"}
+        ), patch("backend.routes.evaluator.fetch_all", return_value=[]) as targets, patch(
+            "backend.routes.evaluator._load_survey"
+        ) as load_survey:
+            client = self.authenticated_client()
+            self.assertEqual(client.get("/api/evaluator/targets/9/form?cycle_id=3").status_code, 403)
+            self.assertEqual(client.post("/api/evaluator/submit", json={
+                "cycle_id": 3, "target_id": 9, "answers": {},
+            }).status_code, 403)
+
+        self.assertEqual(targets.call_count, 2)
+        self.assertIn("AND tc.id = %s", targets.call_args.args[1])
+        self.assertEqual(targets.call_args.args[2][-1], 9)
+        load_survey.assert_not_called()
+
+    def test_central_office_cannot_open_or_submit_campus_leadership_forms(self):
+        user = {**self.user, "campus_id": 28}
+        cycle = {"id": 3, "survey_id": 4, "status": "open"}
+        for target_type in ("campus_administrator", "satellite_college_director"):
+            with self.subTest(target_type=target_type), patch(
+                "backend.core._current_user", return_value=user
+            ), patch("backend.routes.evaluator.connection", self.fake_connection), patch(
+                "backend.routes.evaluator.fetch_one", return_value=cycle
+            ) as fetch, patch("backend.routes.evaluator._cycle_is_open", return_value=True), patch(
+                "backend.routes.evaluator._load_evaluator_target",
+                return_value={"id": 9, "target_type": target_type},
+            ), patch("backend.routes.evaluator._load_survey") as load_survey:
+                client = self.authenticated_client()
+                form = client.get("/api/evaluator/targets/9/form?cycle_id=3")
+                submit = client.post("/api/evaluator/submit", json={"cycle_id": 3, "target_id": 9, "answers": {}})
+                self.assertEqual(form.status_code, 403)
+                self.assertEqual(submit.status_code, 403)
+                self.assertIn("Central Office", form.get_json()["error"])
+                self.assertEqual(fetch.call_count, 2)
+                load_survey.assert_not_called()
 
     def test_form_is_available_for_a_selected_membership(self):
         cycle = {
@@ -451,28 +601,24 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
             {"id": 31, "question_id": 3, "option_text": "Timely"},
             {"id": 32, "question_id": 3, "option_text": "Clear"},
         ]
+        survey = {"sections": [
+            {"id": 10, "title": "Service", "questions": [
+                {"id": 1, "type": "scale", "score_weight": 1},
+                {"id": 2, "type": "single_choice", "options": [{"id": 21, "label": "Helpful", "points": 2}]},
+                {"id": 3, "type": "multi_choice", "options": [
+                    {"id": 31, "label": "Timely", "points": 1}, {"id": 32, "label": "Clear", "points": 3},
+                ]},
+            ]},
+            {"id": 20, "title": "Support", "questions": [{"id": 4, "type": "yes_no"}]},
+        ]}
         with patch("backend.core._current_user", return_value=self.user), patch(
             "backend.routes.evaluator.connection", self.fake_connection
         ), patch(
             "backend.routes.evaluator.fetch_one",
-            side_effect=[
-                {
-                    "submission_token": "own-submission",
-                    "cycle_name": "Current cycle",
-                    "survey_title": "Service survey",
-                },
-                {
-                    "score_payload": self._encrypt("scores", {
-                        "total_score": 12.5,
-                        "mean_score": 6.25,
-                        "section_count": 2,
-                        "section_scores": [
-                            {"section_id": 10, "title": "Service", "score": 8.5},
-                            {"section_id": 20, "title": "Support", "score": 4},
-                        ],
-                    }),
-                },
-            ],
+            return_value={
+                "submission_token": "own-submission", "survey_id": 4,
+                "cycle_name": "Current cycle", "survey_title": "Service survey",
+            },
         ) as fetch_one, patch(
             "backend.routes.evaluator._load_evaluator_target",
             return_value={
@@ -482,7 +628,7 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
             },
         ), patch(
             "backend.routes.evaluator.fetch_all", side_effect=[answers, options]
-        ):
+        ) as fetch_all, patch("backend.routes.evaluator._load_survey", return_value=survey):
             response = self.authenticated_client().get(
                 "/api/evaluator/submissions?cycle_id=3&target_id=9"
             )
@@ -493,12 +639,12 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
         self.assertEqual(
             data["scores"],
             {
-                "total_score": 12.5,
-                "mean_score": 6.25,
+                "total_score": 10.0,
+                "mean_score": 2.5,
                 "section_count": 2,
                 "section_scores": [
-                    {"section_id": 10, "title": "Service", "score": 8.5},
-                    {"section_id": 20, "title": "Support", "score": 4.0},
+                    {"section_id": 10, "title": "Service", "score": 3.33},
+                    {"section_id": 20, "title": "Support", "score": 0.0},
                 ],
             },
         )
@@ -535,11 +681,11 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
             fetch_one.call_args_list[0].args[2],
             (self.user["id"], 3, 9),
         )
-        self.assertIn("evaluator_response_scores", fetch_one.call_args_list[1].args[1])
+        fetch_one.assert_called_once()
         with self.app.app_context():
             expected_link = response_link("own-submission")
         self.assertEqual(
-            fetch_one.call_args_list[1].args[2],
+            fetch_all.call_args_list[0].args[2],
             (expected_link, 3, 9),
         )
 

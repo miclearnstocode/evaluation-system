@@ -167,7 +167,7 @@ export default function MyEvaluationsPage() {
     ? "Loading targets…"
     : open && selected
       ? labelOf(selected)
-      : "Search offices";
+      : "Search eligible targets";
 
   return (
     <div className="min-h-screen bg-linear-to-br from-slate-50 via-white to-teal-50/40 text-slate-900">
@@ -184,7 +184,7 @@ export default function MyEvaluationsPage() {
               My Evaluations
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-              Search the offices/units selected in your membership and choose who to evaluate. An open evaluation cycle is required to submit.
+              Choose an office/unit from your membership or a campus administrator or satellite director for your campus. An open evaluation cycle is required to submit.
             </p>
           </div>
         </div>
@@ -235,7 +235,7 @@ export default function MyEvaluationsPage() {
               <div>
                 <h2 className="text-lg font-semibold text-[#1F3A5F]">Choose a target to evaluate</h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Open the list or search by office, office head, or campus.
+                  Search by office, office head, or campus, then select a target below.
                 </p>
               </div>
             </div>
@@ -257,7 +257,7 @@ export default function MyEvaluationsPage() {
                   id="target-selection"
                   type="text"
                   role="combobox"
-                  aria-expanded={open}
+                  aria-expanded={!loading && !error}
                   aria-controls={listboxId}
                   aria-autocomplete="list"
                   aria-activedescendant={activeOptionId}
@@ -295,18 +295,13 @@ export default function MyEvaluationsPage() {
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={open ? "Close target list" : "Open target list"}
+                    aria-label="Focus target search"
                     disabled={loading}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
-                      if (open) {
-                        setOpen(false);
-                        setQuery("");
-                      } else {
-                        setOpen(true);
-                        setActiveIndex(0);
-                        inputRef.current?.focus();
-                      }
+                      setOpen(true);
+                      setActiveIndex(0);
+                      inputRef.current?.focus();
                     }}
                     className="flex size-11 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
                   >
@@ -314,7 +309,7 @@ export default function MyEvaluationsPage() {
                       aria-hidden="true"
                       viewBox="0 0 20 20"
                       fill="currentColor"
-                      className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
+                      className="h-4 w-4"
                     >
                       <path fillRule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
                     </svg>
@@ -322,24 +317,24 @@ export default function MyEvaluationsPage() {
                 </div>
               </div>
 
-              {open && !loading && (
+              {!loading && !error && (
                 <ul
                   ref={listRef}
                   id={listboxId}
                   role="listbox"
                   aria-label="Evaluation targets"
-                  className="mt-2 max-h-[min(20rem,40dvh)] w-full overflow-auto overscroll-contain sm:absolute sm:z-20 sm:max-h-80 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl shadow-slate-200/70 ring-1 ring-black/5"
+                  className="mt-2 max-h-[min(24rem,50dvh)] w-full overflow-auto overscroll-contain rounded-xl border border-slate-200 bg-white py-1.5 shadow-sm ring-1 ring-black/5"
                 >
                   {filteredEvaluations.length === 0 ? (
                     <li role="presentation" className="px-4 py-6 text-center text-sm text-slate-500">
                       {evaluations.length === 0
-                        ? "No offices/units are available for your registered memberships."
+                        ? "No offices/units or campus leadership targets are available for your account."
                         : "No targets match your search."}
                     </li>
                   ) : (
                     filteredEvaluations.map((evaluation, index) => {
                       const key = evaluationKey(evaluation);
-                      const isActive = index === activeIndex;
+                      const isActive = open && index === activeIndex;
                       const isSelected = key === selectedEvaluationKey;
                       return (
                         <li
@@ -382,11 +377,6 @@ export default function MyEvaluationsPage() {
               )}
             </div>
 
-            {!loading && !error && evaluations.length === 0 && (
-              <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-                No offices/units are available for your registered memberships.
-              </p>
-            )}
             {!loading && !error && evaluations.length > 0 && evaluations.every((evaluation) => evaluation.cycle_id === null) && (
               <p className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden="true">

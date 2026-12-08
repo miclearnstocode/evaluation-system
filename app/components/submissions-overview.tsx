@@ -23,11 +23,25 @@ type EvaluatorData = {
   total_score?: number | string | null;
   mean_score?: number | string | null;
 };
-type SectionMean = { section_id: number; title: string; mean_score: number | null };
-type SubmissionData = {
+const MODULE_AREAS = [
+  { id: "A", title: "Service Performance" },
+  { id: "B", title: "Leadership Practices" },
+  { id: "C", title: "Management and Accountability" },
+  { id: "D", title: "Overall Satisfaction" },
+] as const;
+type ModuleId = (typeof MODULE_AREAS)[number]["id"];
+type ModuleMeans = Partial<Record<ModuleId, number | null>>;
+type ModuleCounts = Partial<Record<ModuleId, number>>;
+type ReleaseDetails = {
+  status?: string;
+  valid_count?: number;
+  excluded_count?: number;
+};
+type SubmissionData = ReleaseDetails & {
   items: EvaluatorData[];
   office_mean?: number | null;
-  section_means?: SectionMean[];
+  module_means?: ModuleMeans;
+  module_eligible_counts?: ModuleCounts;
 };
 type RosterEntry = { evaluator: EvaluatorData; id: number; name: string; marker: string };
 
@@ -53,186 +67,62 @@ function scoreLabel(score: number | string | null | undefined) {
   return Number.isFinite(number) ? number.toFixed(2) : "—";
 }
 
-function areaTitleLines(title: string) {
-  const words = title.trim().split(/\s+/).filter(Boolean).map(word =>
-    word.length > 10 ? `${word.slice(0, 9)}…` : word,
-  );
-  const lines: string[] = [];
-  let line = "";
-
-  for (const word of words) {
-    const candidate = line ? `${line} ${word}` : word;
-    if (candidate.length > 11 && line) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = candidate;
-    }
-  }
-  if (line) lines.push(line);
-  if (lines.length > 2) {
-    lines[1] = `${lines[1].slice(0, 9)}…`;
-  }
-  return lines.slice(0, 2);
-}
-
-function AreaMeanScores({
-  sections,
+function ModuleMeanScores({
+  means,
+  eligibleCounts,
   officeMean,
+  availabilityMessage,
 }: {
-  sections: SectionMean[];
+  means: ModuleMeans;
+  eligibleCounts: ModuleCounts;
   officeMean: number | null;
+  availabilityMessage: string;
 }) {
-  const [hoveredSectionId, setHoveredSectionId] = useState<number | null>(null);
-  const [focusedSectionId, setFocusedSectionId] = useState<number | null>(null);
-  const scoredSections = sections.filter(
-    (section): section is SectionMean & { mean_score: number } =>
-      section.mean_score !== null && Number.isFinite(section.mean_score),
-  );
-  const lowest = scoredSections.length
-    ? Math.min(...scoredSections.map(section => section.mean_score))
-    : null;
-  const highest = scoredSections.length
-    ? Math.max(...scoredSections.map(section => section.mean_score))
-    : null;
-  const perRing = 10;
-  const innerRadius = 132;
-  const ringSpacing = 70;
-  const ringCount = Math.max(1, Math.ceil(sections.length / perRing));
-  const outerRadius = innerRadius + (ringCount - 1) * ringSpacing;
-  const center = outerRadius + 42;
-  const nodes = sections.map((section, index) => {
-    const ring = Math.floor(index / perRing);
-    const ringSize = Math.min(perRing, sections.length - ring * perRing);
-    const angle = ((index % perRing) / ringSize) * Math.PI * 2 - Math.PI / 2 + ring * 0.13;
-    const radius = innerRadius + ring * ringSpacing;
-    const isLowest = section.mean_score !== null && section.mean_score === lowest;
-    const isHighest = section.mean_score !== null && section.mean_score === highest;
-    return {
-      ...section,
-      x: center + Math.cos(angle) * radius,
-      y: center + Math.sin(angle) * radius,
-      badge: isLowest && isHighest
-        ? "Lowest and highest"
-        : isLowest
-          ? "Lowest"
-          : isHighest
-            ? "Highest"
-            : null,
-      color: isLowest
-        ? "fill-amber-100 stroke-amber-600"
-        : isHighest
-          ? "fill-teal-100 stroke-teal-600"
-          : section.mean_score === null
-            ? "fill-slate-100 stroke-slate-300"
-            : "fill-blue-100 stroke-blue-500",
-    };
-  });
-  const activeSectionId = hoveredSectionId ?? focusedSectionId;
-  const orderedNodes = activeSectionId === null
-    ? nodes
-    : [...nodes.filter(node => node.section_id !== activeSectionId), ...nodes.filter(node => node.section_id === activeSectionId)];
+  const scaleMaximum = Math.max(5, ...MODULE_AREAS.map(({ id }) => means[id] ?? 0));
 
   return (
-    <section aria-labelledby="area-mean-scores-title" className="border-b border-slate-200 px-5 py-5 sm:px-6">
-      <div>
-        <h3 id="area-mean-scores-title" className="font-semibold text-[#1F3A5F]">Mean score by area</h3>
-        <p className="mt-1 text-xs text-slate-600">Area scores connect to the overall office mean.</p>
-      </div>
-      <svg
-        viewBox={`0 0 ${center * 2} ${center * 2}`}
-        role="group"
-        aria-labelledby="area-mean-scores-title"
-        className="mx-auto mt-3 block w-full max-w-xl"
-      >
-        <g aria-hidden="true">
-          {nodes.map(node => (
-            <line
-              key={node.section_id}
-              x1={center}
-              y1={center}
-              x2={node.x}
-              y2={node.y}
-              className="stroke-slate-300"
-              strokeDasharray="4 5"
-            />
-          ))}
-          <circle cx={center} cy={center} r={58} className="fill-teal-50 stroke-teal-300" strokeWidth={2} />
-          <text x={center} y={center - 8} textAnchor="middle" className="fill-teal-800 text-[11px] font-semibold">
-            Office mean
-          </text>
-          <text x={center} y={center + 18} textAnchor="middle" className="fill-[#1F3A5F] text-[24px] font-bold tabular-nums">
-            {scoreLabel(officeMean)}
-          </text>
-        </g>
-        {orderedNodes.map(node => (
-          <g
-            key={node.section_id}
-            tabIndex={0}
-            role="img"
-            aria-label={`${node.title}: mean score ${scoreLabel(node.mean_score)}`}
-            className="group"
-            onPointerEnter={() => setHoveredSectionId(node.section_id)}
-            onPointerLeave={() => setHoveredSectionId(null)}
-            onFocus={() => setFocusedSectionId(node.section_id)}
-            onBlur={() => setFocusedSectionId(null)}
-            style={{ zIndex: activeSectionId === node.section_id ? 99999 : undefined }}
-          >
-            <circle
-              cx={node.x}
-              cy={node.y}
-              r={38}
-              className={`${node.color} transition group-hover:stroke-3 group-focus-visible:stroke-3`}
-            />
-            <text
-              x={node.x}
-              y={node.y - (areaTitleLines(node.title).length > 1 ? 8 : 3)}
-              textAnchor="middle"
-              className="fill-slate-800 text-[7px] font-semibold"
-            >
-              {areaTitleLines(node.title).map((line, index) => (
-                <tspan key={index} x={node.x} dy={index === 0 ? 0 : 9}>{line}</tspan>
-              ))}
-            </text>
-            <text
-              x={node.x}
-              y={node.y + 24}
-              textAnchor="middle"
-              className="fill-slate-900 text-[9px] font-bold tabular-nums"
-            >
-              {scoreLabel(node.mean_score)}
-            </text>
-            <foreignObject
-              x={Math.max(4, Math.min(center * 2 - 204, node.x + (node.x < center ? 42 : -204)))}
-              y={Math.max(4, Math.min(center * 2 - 100, node.y - 48))}
-              width={200}
-              height={96}
-              aria-hidden="true"
-              className="pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-visible:pointer-events-auto group-focus-visible:opacity-100"
-              style={{ zIndex: activeSectionId === node.section_id ? 99999 : undefined }}
-            >
-              <div className="h-full overflow-hidden rounded-2xl border border-slate-200 bg-white p-3">
-                <p className="text-xs font-semibold leading-4 text-slate-800">{node.title}</p>
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  {node.badge ? (
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      node.badge === "Lowest" || node.badge === "Lowest and highest"
-                        ? "bg-amber-100 text-amber-900"
-                        : "bg-teal-100 text-teal-900"
-                    }`}>
-                      {node.badge}
-                    </span>
-                  ) : <span />}
-                  <span className="text-sm font-bold tabular-nums text-[#1F3A5F]">
-                    {scoreLabel(node.mean_score)}
+    <section aria-labelledby="module-mean-scores-title" className="border-b border-slate-200 px-5 py-5 sm:px-6">
+      <div className="overflow-hidden rounded-2xl border border-slate-200">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-teal-100 bg-teal-50 px-4 py-4 sm:px-5">
+          <div>
+            <h3 id="module-mean-scores-title" className="font-semibold text-[#1F3A5F]">Mean scores by module</h3>
+            <p className="mt-1 text-sm text-slate-600">Module D is reported separately.</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-teal-800">Office performance mean</p>
+            <p className="text-2xl font-bold tabular-nums text-teal-950">{scoreLabel(officeMean)}</p>
+          </div>
+        </header>
+        <ul className="space-y-5 px-4 py-5 sm:px-5">
+          {MODULE_AREAS.map(({ id, title }) => {
+            const mean = means[id] ?? null;
+            const count = eligibleCounts[id];
+            const barWidth = mean === null ? 0 : Math.max(0, mean / scaleMaximum * 100);
+            return (
+              <li key={id} className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="font-semibold text-slate-800">{id}. {title}</span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[#1F3A5F]">
+                    {mean === null ? <><span aria-hidden="true">—</span><span className="sr-only">Score unavailable</span></> : scoreLabel(mean)}
                   </span>
                 </div>
-              </div>
-            </foreignObject>
-          </g>
-        ))}
-      </svg>
-      {!sections.length && <p className="mt-4 text-sm text-slate-600">No area scores are available yet.</p>}
+                <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-full rounded-full bg-teal-600" style={{ width: `${barWidth}%` }} />
+                </div>
+                {count !== undefined && (
+                  <p className="text-xs text-slate-600">
+                    {count.toLocaleString()} eligible {count === 1 ? "evaluator" : "evaluators"}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="space-y-1 border-t border-slate-100 px-4 py-3 text-xs leading-5 text-slate-600 sm:px-5">
+          <p>The office performance mean combines A (40%), B (30%), and C (30%).</p>
+          {availabilityMessage && <p role="status">{availabilityMessage}</p>}
+        </div>
+      </div>
     </section>
   );
 }
@@ -246,7 +136,9 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   
   const [evaluators, setEvaluators] = useState<EvaluatorData[]>([]);
   const [officeMean, setOfficeMean] = useState<number | null>(null);
-  const [sectionMeans, setSectionMeans] = useState<SectionMean[]>([]);
+  const [moduleMeans, setModuleMeans] = useState<ModuleMeans>({});
+  const [moduleCounts, setModuleCounts] = useState<ModuleCounts>({});
+  const [releaseDetails, setReleaseDetails] = useState<ReleaseDetails>({});
   const [submissionRevision, setSubmissionRevision] = useState(0);
   const [updatingEvaluatorId, setUpdatingEvaluatorId] = useState<number | null>(null);
   
@@ -301,7 +193,13 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
           setEvaluators([...data.items].sort((a, b) => Number(b.submitted) - Number(a.submitted)));
           if (isSuperAdmin) {
             setOfficeMean(data.office_mean ?? null);
-            setSectionMeans(data.section_means ?? []);
+            setModuleMeans(data.module_means ?? {});
+            setModuleCounts(data.module_eligible_counts ?? {});
+            setReleaseDetails({
+              status: data.status,
+              valid_count: data.valid_count,
+              excluded_count: data.excluded_count,
+            });
           }
         }
       })
@@ -314,7 +212,9 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
     setError("");
     setEvaluators([]);
     setOfficeMean(null);
-    setSectionMeans([]);
+    setModuleMeans({});
+    setModuleCounts({});
+    setReleaseDetails({});
     setLoadedSubmissionKey("");
   }
 
@@ -354,17 +254,22 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   const visibleRoster = isSuperAdmin
     ? roster.filter(({ evaluator }) => evaluator.submitted && evaluator.response_enabled)
     : roster;
-  const submittedCount = evaluators.filter(
-    evaluator => evaluator.submitted && (!isSuperAdmin || evaluator.response_enabled),
-  ).length;
-  const pendingCount = evaluators.filter(evaluator => !evaluator.submitted).length;
+  const validCount = releaseDetails.valid_count ?? visibleRoster.length;
+  const excludedCount = releaseDetails.excluded_count ?? 0;
+  const submittedCount = validCount + excludedCount;
+  const hasModuleScores = Object.values(moduleMeans).some(score => score != null);
+  const moduleAvailability = hasModuleScores
+    ? ""
+    : releaseDetails.status === "no_valid_responses" && submittedCount > 0
+      ? "No submitted responses meet the module completion rule yet."
+      : "No scored module responses are available.";
 
   return (
     <div className="mx-auto max-w-7xl space-y-7">
       <ReviewPageHeader
         title={isSuperAdmin ? "Submission Review" : "Review Submissions"}
         description={isSuperAdmin
-          ? "Review submission status and area mean scores by office."
+          ? "Review submission status and mean scores by module for each office."
           : "Select a cycle and office to enable or disable evaluator responses."}
       >
         <label className="block w-full min-w-0 rounded-2xl border border-white/25 bg-white/10 p-4 text-sm font-semibold text-teal-50 sm:max-w-xs">
@@ -460,29 +365,36 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
             <div>
               {isSuperAdmin && (
                 <>
-                  <dl aria-label="Office submission summary" className="grid gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-3 sm:px-6">
-                    <div className="rounded-xl border border-teal-100 bg-teal-50 px-4 py-3">
-                      <dt className="text-xs font-semibold text-teal-900">Office mean score</dt>
-                      <dd className="mt-1 text-2xl font-bold text-teal-950 tabular-nums">{scoreLabel(officeMean)}</dd>
-                    </div>
+                  <dl aria-label="Office submission summary" className="grid grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-3 sm:px-6">
                     <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
                       <dt className="text-xs font-semibold text-slate-600">Submitted</dt>
                       <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{submittedCount}</dd>
                     </div>
                     <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                      <dt className="text-xs font-semibold text-slate-600">Pending</dt>
-                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{pendingCount}</dd>
+                      <dt className="text-xs font-semibold text-slate-600">Valid</dt>
+                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{validCount}</dd>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                      <dt className="text-xs font-semibold text-slate-600">Excluded</dt>
+                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{excludedCount}</dd>
                     </div>
                   </dl>
 
-                  <AreaMeanScores sections={sectionMeans} officeMean={officeMean} />
+                  <ModuleMeanScores
+                    means={moduleMeans}
+                    eligibleCounts={moduleCounts}
+                    officeMean={officeMean}
+                    availabilityMessage={moduleAvailability}
+                  />
                 </>
               )}
 
               {visibleRoster.length === 0 ? (
-                <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">
-                  {isSuperAdmin ? "No included evaluator responses for this target." : "No evaluators are listed for this target."}
-                </p>
+                !isSuperAdmin || validCount > 0 ? (
+                  <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">
+                    {isSuperAdmin ? "No individual scores are available for this target." : "No evaluators are listed for this target."}
+                  </p>
+                ) : null
               ) : (
                 <ul aria-label="Evaluators" className="divide-y divide-slate-100">
                   {visibleRoster.map(({ evaluator, id, name, marker }) => {

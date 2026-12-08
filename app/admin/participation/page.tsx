@@ -7,6 +7,8 @@ type Cycle = { id: number; name: string; status: string };
 type Participation = {
   id: number;
   target_name: string;
+  target_office: string | null;
+  evaluator_offices: string[];
   eligible: number;
   submitted: number;
   percent: number;
@@ -184,7 +186,19 @@ export default function AdminParticipationPage() {
               <tbody className="divide-y divide-slate-100">
                 {sortedItems.map((item) => (
                   <tr key={item.id} className="transition hover:bg-slate-50/70">
-                    <th scope="row" className="px-5 py-4 font-semibold text-slate-900 sm:px-6">{item.target_name}</th>
+                    <th scope="row" className="px-5 py-4 font-semibold text-slate-900 sm:px-6">
+                      <span className="block">{item.target_name}</span>
+                      {item.target_office && (
+                        <span className="mt-1 block text-xs font-normal text-slate-600">
+                          Target office: {item.target_office}
+                        </span>
+                      )}
+                      {item.evaluator_offices.length > 0 && (
+                        <span className="mt-1 block text-xs font-normal text-slate-600">
+                          Evaluator office(s): {item.evaluator_offices.join(", ")}
+                        </span>
+                      )}
+                    </th>
                     <td className="px-5 py-4 text-right tabular-nums text-slate-700 sm:px-6">{item.eligible.toLocaleString()}</td>
                     <td className="px-5 py-4 text-right tabular-nums text-slate-700 sm:px-6">{item.submitted.toLocaleString()}</td>
                     <td className="px-5 py-4 sm:px-6">

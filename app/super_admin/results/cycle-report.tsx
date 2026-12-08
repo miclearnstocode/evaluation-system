@@ -12,6 +12,7 @@ type Office = {
   code: string;
   target_type: TargetType;
   campus: string | null;
+  weighted_mean: number | null;
   responses: ResponseScore[];
 };
 type Report = {
@@ -93,19 +94,13 @@ export default function CycleReport({ cycleId }: { cycleId: string }) {
     const offices = [];
     for (const office of report?.offices ?? []) {
       const counts = new Map<string, number>();
-      let scoreSum = 0;
-      let scored = 0;
       for (const response of office.responses) {
         roles.add(response.role);
         counts.set(response.role, (counts.get(response.role) ?? 0) + 1);
-        if (response.mean !== null) {
-          scoreSum += response.mean;
-          scored++;
-        }
       }
       submissions += office.responses.length;
       maximum = Math.max(maximum, office.responses.length);
-      offices.push({ ...office, counts, mean: scored ? scoreSum / scored : null });
+      offices.push({ ...office, counts, mean: office.weighted_mean ?? null });
     }
     return { offices, roles: [...roles].sort(), submissions, maximum };
   }, [report]);

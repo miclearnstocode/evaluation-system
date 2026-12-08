@@ -48,8 +48,9 @@ export default function EvaluatorHeader({ currentPage }: { currentPage: string }
           {!isDashboard && (
             <Link
               href="/evaluation"
-              className="inline-flex min-h-11 items-center justify-center rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-teal-800 bg-teal-800 px-3.5 py-2 text-center text-sm font-semibold text-white shadow-sm transition hover:border-teal-950 hover:bg-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 active:bg-teal-950"
             >
+              <span aria-hidden="true" className="shrink-0 text-base leading-none">←</span>
               My Evaluations
             </Link>
           )}
@@ -57,11 +58,13 @@ export default function EvaluatorHeader({ currentPage }: { currentPage: string }
             type="button"
             onClick={signOut}
             disabled={loggingOut}
-            className="group inline-flex min-h-11 items-center justify-self-end rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-wait disabled:opacity-60"
+            aria-busy={loggingOut}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 hover:text-red-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 active:bg-red-100 disabled:cursor-wait disabled:opacity-60"
           >
-            <span className="rounded-md bg-red-700 px-3 py-1.5 text-center text-xs font-semibold text-white transition group-hover:bg-red-800">
-              {loggingOut ? "Signing out…" : "Sign out"}
-            </span>
+            <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 17l5-5-5-5m5 5H3m9-8h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
+            </svg>
+            {loggingOut ? "Signing out…" : "Sign out"}
           </button>
         </nav>
       </div>

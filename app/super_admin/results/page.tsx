@@ -29,7 +29,7 @@ type IndividualResponse = {
 };
 type Results = {
   released: boolean;
-  minimum: number;
+  status: string;
   response_count: number;
   cycle?: { id: number; name: string };
   target?: { id: number; name: string };
@@ -208,9 +208,11 @@ export default function SuperAdminResultsPage() {
         )}
         {!loadingResults && results && !results.released && (
           <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-            <h2 className="font-semibold text-amber-950">Waiting for the first response</h2>
+            <h2 className="font-semibold text-amber-950">No scored results yet</h2>
             <p className="mt-1 text-sm text-amber-900">
-              Results for this target will appear as soon as the first evaluator submits.
+              {results.status === "no_scored_questions"
+                ? "This survey has no scored questions."
+                : "Results appear when a submitted response meets the module completion rule."}
             </p>
           </div>
         )}
@@ -290,7 +292,7 @@ export default function SuperAdminResultsPage() {
                           <p className="font-semibold">
                             Total: {response.total_score === null ? "N/A" : `${response.total_score.toFixed(2)} points`}
                             <span className="mx-2 text-teal-700">·</span>
-                            Mean per section: {response.mean_score?.toFixed(2) ?? "N/A"}
+                            Performance score: {response.mean_score?.toFixed(2) ?? "N/A"}
                           </p>
                           {!!response.section_scores?.length && (
                             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-teal-900">

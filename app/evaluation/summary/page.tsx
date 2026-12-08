@@ -146,13 +146,13 @@ function EvaluationSummaryContent() {
             {visibleSummary.scores ? (
               <dl className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-teal-50 p-4">
-                  <dt className="text-sm font-medium text-teal-900">Total score</dt>
+                  <dt className="text-sm font-medium text-teal-900">Total rated points</dt>
                   <dd className="mt-1 text-2xl font-bold text-teal-950">
                     {visibleSummary.scores.total_score?.toFixed(2) ?? "N/A"}
                   </dd>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-4">
-                  <dt className="text-sm font-medium text-slate-600">Mean per section</dt>
+                  <dt className="text-sm font-medium text-slate-600">Performance score</dt>
                   <dd className="mt-1 text-2xl font-bold text-slate-900">
                     {visibleSummary.scores.mean_score?.toFixed(2) ?? "N/A"}
                   </dd>

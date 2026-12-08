@@ -355,7 +355,7 @@ def _load_survey(
         cursor,
         "SELECT s.id, s.title, s.sort_order FROM sections s "
         "WHERE s.survey_id = %s AND EXISTS ("
-        "SELECT 1 FROM questions q WHERE q.section_id = s.id AND q.is_archived = 0"
+        "SELECT 1 FROM questions q WHERE q.section_id = s.id AND q.survey_id = s.survey_id AND q.is_archived = 0"
         ") ORDER BY s.sort_order, s.id",
         (survey_id,),
     )
@@ -366,8 +366,8 @@ def _load_survey(
             "SELECT id, question_type AS type, prompt AS question_text, is_required AS required, "
             "sort_order, scale_min, scale_max, min_label, max_label"
             f"{score_column} "
-            "FROM questions WHERE section_id = %s AND is_archived = 0 ORDER BY sort_order, id",
-            (section["id"],),
+            "FROM questions WHERE section_id = %s AND survey_id = %s AND is_archived = 0 ORDER BY sort_order, id",
+            (section["id"], survey_id),
         )
         for question in questions:
             question["required"] = bool(question["required"])
