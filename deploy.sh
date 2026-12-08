@@ -56,4 +56,4 @@ for f in .htaccess api-relay.php; do
 done
 
 echo "✅ Deployment complete!"
-echo "Check: curl -i https://gsu.capsu.edu.ph/api/auth/me   (expect 401 JSON)"
+echo "Check: curl -i https://evaluation.capsu.edu.ph/api/auth/me   (expect 401 JSON)"

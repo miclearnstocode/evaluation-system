@@ -1,0 +1,52 @@
+cd ~/repositories/evaluation-system/backend
+ls venv/bin/gunicorn
+
+
+python3 --version
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt gunicorn
+
+if python below 3.10
+for f in $(grep -rlE " \| None" --include=*.py . --exclude-dir=venv); do
+  grep -q "from __future__ import annotations" "$f" || sed -i '1i from __future__ import annotations' "$f"
+done
+
+export APP_ENV=production
+venv/bin/python3 -c 'from app import create_app; create_app(); print("Flask config OK")'
+
+export APP_ENV=production
+venv/bin/python3 -c 'from app import create_app; create_app(); print("Flask config OK")'
+
+mkdir -p ~/logs
+cat > ~/start-eval.sh << 'EOF'
+#!/bin/bash
+APP="$HOME/repositories/evaluation-system/backend"
+PORT=5250
+
+pgrep -f "gunicorn.*127.0.0.1:$PORT" >/dev/null && exit 0
+
+export APP_ENV=production
+cd "$APP" || exit 1
+rm -f "$HOME/logs/flask.pid"
+
+"$APP/venv/bin/gunicorn" 'app:create_app()' \
+  --bind 127.0.0.1:$PORT \
+  --workers 3 \
+  --timeout 120 \
+  --access-logfile "$HOME/logs/flask-access.log" \
+  --error-logfile "$HOME/logs/flask-error.log" \
+  --pid "$HOME/logs/flask.pid" \
+  --daemon
+EOF
+chmod +x ~/start-eval.sh
+
+
+~/start-eval.sh
+sleep 5
+pgrep -fa "127.0.0.1:5250" | head -n 1
+tail -n 10 ~/logs/flask-error.log
+curl -i http://127.0.0.1:5250/api/auth/me
+
+
+
+

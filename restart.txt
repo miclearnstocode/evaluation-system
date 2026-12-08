@@ -1,0 +1,38 @@
+cat > ~/restart-eval.sh << 'EOF'
+#!/bin/bash
+PORT=5250
+PATTERN="gunicorn.*127.0.0.1:$PORT"
+
+echo "Stopping..."
+pkill -f "$PATTERN"
+
+# wait up to 15s for the old process to exit
+for i in $(seq 1 15); do
+  pgrep -f "$PATTERN" >/dev/null || break
+  sleep 1
+done
+pkill -9 -f "$PATTERN" 2>/dev/null
+
+echo "Starting..."
+"$HOME/start-eval.sh"
+sleep 5
+
+COUNT=$(pgrep -f "$PATTERN" | wc -l)
+if [ "$COUNT" -gt 0 ]; then
+  echo "UP ($COUNT processes)"
+else
+  echo "DOWN. Last log lines:"
+  tail -n 15 "$HOME/logs/flask-error.log"
+  exit 1
+fi
+
+curl -s -o /dev/null -w "API check: HTTP %{http_code} (401 is expected)\n" \
+  http://127.0.0.1:$PORT/api/auth/me
+EOF
+chmod +x ~/restart-eval.sh
+
+
+Run it any time:
+
+bash
+~/restart-eval.sh
