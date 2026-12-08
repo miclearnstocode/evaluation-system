@@ -1,5 +1,7 @@
 """Compute released results from encrypted answers and the current cycle rules."""
 
+from __future__ import annotations
+
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation

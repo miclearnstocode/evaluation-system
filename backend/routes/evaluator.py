@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from cryptography.exceptions import InvalidTag
 from flask import Blueprint
 

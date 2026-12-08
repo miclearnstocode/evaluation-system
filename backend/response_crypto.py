@@ -1,5 +1,7 @@
 """Application-side encryption and keyed lookup for submitted evaluations."""
 
+from __future__ import annotations
+
 import base64
 import hmac
 import json
