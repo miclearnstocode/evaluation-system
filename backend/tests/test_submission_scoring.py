@@ -289,7 +289,10 @@ class EvaluationTargetAccessTests(unittest.TestCase):
             "backend.routes.evaluator.connection", self.fake_connection
         ), patch(
             "backend.routes.evaluator.fetch_all",
-            side_effect=[[], [self.target], campus_targets, [existing_office_target]],
+            side_effect=[[], [self.target], campus_targets, [existing_office_target], [
+                {**self.target, "target_id": 23, "target_type": "director", "target_name": "Sports Services"},
+                {**self.target, "target_id": 24, "target_type": "rde_director", "target_name": "Research Office"},
+            ]],
         ) as fetch_all:
             response = self.authenticated_client().get("/api/evaluator/targets")
 
@@ -297,8 +300,15 @@ class EvaluationTargetAccessTests(unittest.TestCase):
         items = response.get_json()["items"]
         self.assertEqual(
             {item["target_type"] for item in items},
-            {"director", "campus_administrator", "satellite_college_director", "office"},
+            {"director", "rde_director", "campus_administrator", "satellite_college_director", "office"},
         )
+        self.assertEqual({item["target_id"] for item in items}, {20, 21, 22, 23, 24})
+        director_query, director_parameters = fetch_all.call_args_list[-1].args[1:]
+        self.assertIn("tc.active = 1", director_query)
+        self.assertIn("tc.code IN", director_query)
+        self.assertIn("INTERNATIONAL_AFFAIRS", director_parameters)
+        self.assertIn("EXTENSION_OFFICE", director_parameters)
+        self.assertNotIn("BAC", director_parameters)
         query, parameters = fetch_all.call_args_list[2].args[1:]
         self.assertIn("tc.campus_id = %s", query)
         self.assertIn("tc.target_type IN (%s, %s)", query)

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "../../lib/api";
 import EvaluatorHeader from "../evaluator-header";
+import { useWalkthroughAction } from "../../components/walkthrough";
 import { groupEvaluationSections, type EvaluationModule as GroupedModule } from "../evaluation-modules";
 
 type Option = {
@@ -168,6 +169,7 @@ export default function EvaluationForm({
   cycleId: string;
   targetId: string;
 }) {
+  const advanceWalkthrough = useWalkthroughAction();
   const [form, setForm] = useState<EvaluationFormData | null>(null);
   const [answers, setAnswers] = useState<Record<number, Answer>>({});
   const [rejectedTextPastes, setRejectedTextPastes] = useState<Record<number, boolean>>({});
@@ -322,6 +324,7 @@ export default function EvaluationForm({
       });
       setSubmissionResult(isSubmissionResult(result) ? result : null);
       setSubmitted(true);
+      advanceWalkthrough?.("submit-evaluation");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "The evaluation could not be submitted.");
     } finally {
@@ -388,6 +391,7 @@ export default function EvaluationForm({
               <div
                 className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,2.75rem),1fr))] gap-1.5 sm:gap-2"
                 role="radiogroup"
+                data-evaluation-rating
                 aria-label={question.question_text}
                 aria-describedby={invalidQuestionId === question.id
                   ? `${scaleLabelsId} evaluation-question-${question.id}-error`
@@ -404,7 +408,10 @@ export default function EvaluationForm({
                         value={value}
                         aria-label={value === "N/A" ? "Unable to assess (N/A)" : undefined}
                         checked={isSelected}
-                        onChange={() => setAnswer(question.id, value)}
+                        onChange={() => {
+                          setAnswer(question.id, value);
+                          advanceWalkthrough?.("choose-rating");
+                        }}
                         required={required}
                       />
                       <span
@@ -629,7 +636,7 @@ export default function EvaluationForm({
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-2xl font-bold text-teal-800" aria-hidden="true">
                 ✓
               </div>
-              <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#1F3A5F]">
+              <h1 id="evaluation-submitted-title" className="mt-4 text-2xl font-bold tracking-tight text-[#1F3A5F]">
                 Evaluation submitted
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-600">
@@ -809,7 +816,7 @@ export default function EvaluationForm({
                   </header>
 
                   {"screening" in currentModule && (
-                    <fieldset aria-describedby="module-applicability" className="border-b border-teal-100 bg-teal-50/60 px-4 pb-4 sm:px-8">
+                    <fieldset data-evaluation-screening aria-describedby="module-applicability" className="border-b border-teal-100 bg-teal-50/60 px-4 pb-4 sm:px-8">
                       <legend className="float-start w-full pt-4 text-sm font-semibold text-teal-950">
                         {currentModule.screening}
                       </legend>
@@ -877,6 +884,7 @@ export default function EvaluationForm({
                     Previous module
                   </button>
                   <button
+                    id="evaluation-form-action"
                     type="submit"
                     disabled={submitting}
                     className="group inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0F9D8A] to-[#0C8575] px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/30 disabled:cursor-wait disabled:opacity-70 disabled:shadow-none"

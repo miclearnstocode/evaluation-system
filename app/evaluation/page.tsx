@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import EvaluatorHeader from "./evaluator-header";
+import { StartWalkthroughButton, useIsWalkthroughAwaiting, useWalkthroughAction } from "../components/walkthrough";
 import { apiFetch } from "../lib/api";
 import { getTargetLocationLabel } from "../lib/targets";
 
@@ -23,6 +24,8 @@ function evaluationKey(evaluation: Evaluation) {
 
 export default function MyEvaluationsPage() {
   const router = useRouter();
+  const advanceWalkthrough = useWalkthroughAction();
+  const guideStartingEvaluation = useIsWalkthroughAwaiting("open-evaluation");
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -162,7 +165,12 @@ export default function MyEvaluationsPage() {
   function startSelectedEvaluation() {
     if (!selected || selected.submitted || selected.cycle_id === null) return;
     closeTargetDialog();
-    router.push(`/evaluation/registrar?cycleId=${selected.cycle_id}&targetId=${selected.target_id}`);
+    const params = new URLSearchParams({
+      cycleId: String(selected.cycle_id),
+      targetId: String(selected.target_id),
+    });
+    if (advanceWalkthrough?.("open-evaluation")) params.set("walkthrough", "open-evaluation");
+    router.push(`/evaluation/registrar/?${params}`);
   }
 
   function viewSubmittedEvaluation(evaluation: Evaluation) {
@@ -192,6 +200,9 @@ export default function MyEvaluationsPage() {
               <p className="mt-3 max-w-lg text-sm leading-6 text-teal-50/90 sm:text-base">
                 Find an eligible office to evaluate or review your submitted answers.
               </p>
+              <div className="mt-4">
+                <StartWalkthroughButton label="How to evaluate" />
+              </div>
             </div>
             {!loading && !error && (
               <dl aria-label="Evaluation overview" className="grid grid-cols-2 gap-3">
@@ -408,7 +419,7 @@ export default function MyEvaluationsPage() {
       <dialog
         ref={targetDialogRef}
         aria-labelledby="target-dialog-title"
-        aria-describedby="target-dialog-details"
+        aria-describedby={guideStartingEvaluation ? "target-dialog-details target-dialog-guide" : "target-dialog-details"}
         onClose={resetTargetSelection}
         onClick={event => {
           if (event.target === event.currentTarget) closeTargetDialog();
@@ -426,6 +437,16 @@ export default function MyEvaluationsPage() {
               </p>
             </header>
             <div className="space-y-4 px-5 py-5 sm:px-6">
+              {guideStartingEvaluation && (
+                <div id="target-dialog-guide" className="rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2.5 text-sm leading-6 text-teal-950">
+                  <p className="font-semibold">Walkthrough · Start an evaluation</p>
+                  <p>
+                    {selected.submitted || selected.cycle_id === null
+                      ? "Tap Back to targets and choose an office marked Pending to continue."
+                      : "Tap the highlighted Start evaluation button to open the form and continue to the scoring step."}
+                  </p>
+                </div>
+              )}
               {selected.cycle_id === null && !selected.submitted && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
                   An evaluation cycle must be open before you can start.
@@ -443,7 +464,7 @@ export default function MyEvaluationsPage() {
                   type="button"
                   disabled={selected.cycle_id === null && !selected.submitted}
                   onClick={selected.submitted ? () => viewSubmittedEvaluation(selected) : startSelectedEvaluation}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-60 ${guideStartingEvaluation && !selected.submitted && selected.cycle_id !== null ? "ring-2 ring-teal-500 ring-offset-2" : ""}`}
                 >
                   {selected.submitted ? "View answers" : selected.cycle_id === null ? "No open cycle" : "Start evaluation"}
                   {(selected.submitted || selected.cycle_id !== null) && <span aria-hidden="true">→</span>}

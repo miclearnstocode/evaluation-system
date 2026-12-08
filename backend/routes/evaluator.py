@@ -17,9 +17,19 @@ bp = Blueprint("evaluator_api", __name__)
 CENTRAL_OFFICE_CAMPUS_ID = 28
 CENTRAL_OFFICE_TARGET_TYPES = ("director", "vice_president", "rde_director", "office")
 CAMPUS_LEADERSHIP_TARGET_TYPES = ("campus_administrator", "satellite_college_director")
+STUDENT_LEADER_TARGET_CODES = {
+    "director": (
+        "STUDENT_AFFAIRS", "SPORTS", "CULTURAL", "INTERNATIONAL_AFFAIRS",
+        "ALUMNI_COMMUNITY", "IPMO", "QMR", "GRIEVANCE", "QUALITY_ASSURANCE",
+        "INSTRUCTION", "DIR_SAS", "DIR_SPORTS", "DIR_CULTURAL",
+    ),
+    "rde_director": ("RESEARCH_OFFICE", "EXTENSION_OFFICE"),
+}
 
 
 def _target_access_error(user: dict[str, Any], target: dict[str, Any]) -> ApiError:
+    if user.get("position_role") == "student_leader" and target.get("target_type") in STUDENT_LEADER_TARGET_CODES:
+        return ApiError("This director target is unavailable to Student Leaders.", 403)
     if user.get("campus_id") == CENTRAL_OFFICE_CAMPUS_ID:
         return ApiError(
             "Central Office evaluators can evaluate active Directors, Vice Presidents, RDE Directors, and eligible Offices outside their own assignments.",
@@ -57,7 +67,7 @@ def _central_office_targets(cursor: Any, user: dict[str, Any], target_id: int | 
 def _load_evaluator_target(cursor: Any, target_id: int) -> dict[str, Any] | None:
     return fetch_one(
         cursor,
-        "SELECT tc.id, tc.target_type, tc.campus_id, tc.is_central, "
+        "SELECT tc.id, tc.target_type, tc.code, tc.campus_id, tc.is_central, "
         "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name, "
         "tc.active, c.active AS campus_active, o.evaluator_roles "
         "FROM target_catalog tc LEFT JOIN campuses c ON c.id = tc.campus_id "
@@ -72,6 +82,8 @@ def _has_evaluator_target_access(
     user: dict[str, Any],
     target: dict[str, Any],
 ) -> bool:
+    if user.get("position_role") == "student_leader" and target.get("target_type") in STUDENT_LEADER_TARGET_CODES:
+        return bool(target.get("active")) and target.get("code") in STUDENT_LEADER_TARGET_CODES[target["target_type"]]
     if user.get("campus_id") == CENTRAL_OFFICE_CAMPUS_ID:
         target_id = target.get("id") or target.get("target_id")
         if not target_id or target.get("target_type") not in CENTRAL_OFFICE_TARGET_TYPES:
@@ -168,6 +180,23 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
     return targets
 
 
+def _student_leader_director_targets(cursor: Any) -> list[dict[str, Any]]:
+    filters = []
+    parameters = []
+    for target_type, codes in STUDENT_LEADER_TARGET_CODES.items():
+        placeholders = ", ".join(["%s"] * len(codes))
+        filters.append(f"(tc.target_type = %s AND tc.code IN ({placeholders}))")
+        parameters.extend((target_type, *codes))
+    return fetch_all(
+        cursor,
+        "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
+        "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "FROM target_catalog tc LEFT JOIN campuses c ON c.id = tc.campus_id "
+        f"WHERE tc.active = 1 AND ({' OR '.join(filters)}) ORDER BY tc.name, tc.id",
+        tuple(parameters),
+    )
+
+
 @bp.get("/api/evaluator/targets")
 @require_role("evaluator")
 def evaluator_targets():
@@ -184,6 +213,10 @@ def evaluator_targets():
             if user.get("campus_id") == CENTRAL_OFFICE_CAMPUS_ID
             else _assigned_evaluation_targets(cursor, user)
         )
+        if user.get("position_role") == "student_leader":
+            targets = [
+                target for target in targets if target["target_type"] not in STUDENT_LEADER_TARGET_CODES
+            ] + _student_leader_director_targets(cursor)
         open_cycles = [
             cycle
             for cycle in cycles

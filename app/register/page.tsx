@@ -174,9 +174,14 @@ export default function RegisterPage() {
   }
   const officeChoices = officeSections.flatMap((section) => section.offices);
   const isStudentLeader = positionRole === "student_leader";
+  const showOfficeMembership = positionRole !== "" && !isStudentLeader;
   const passwordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   function retainAvailableOffices(role: string, campus: string) {
+    if (!role || role === "student_leader") {
+      setSelectedOfficeCodes([]);
+      return;
+    }
     setSelectedOfficeCodes((current) => current.filter((code) =>
       options?.memberships.some((office) =>
         office.unit_code === code && officeAvailable(office, role, campus),
@@ -494,65 +499,63 @@ export default function RegisterPage() {
                     </StepCard>
 
                     {/* Step 3: Office membership */}
-                    <StepCard step={3} title="Office/Unit membership" description="Optional: select the offices/units you belong to.">
-                      <fieldset aria-describedby="office-membership-help">
-                        <div className="mb-3 flex items-center justify-between">
-                          <p id="office-membership-help" className="text-xs leading-5 text-slate-500">
-                            You can evaluate only the offices/units selected here.
-                          </p>
-                          <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-700 ring-1 ring-teal-600/20">
-                            {selectedOfficeCodes.length} selected
-                          </span>
-                        </div>
-                        {officeChoices.length === 0 ? (
-                          <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-                            No offices/units are available right now.
-                          </p>
-                        ) : (
-                          <div className="max-h-72 space-y-4 overflow-y-auto pr-1">
-                            {officeSections.map(({ target_type, label, offices }) => (
-                              <fieldset key={target_type}>
-                                <legend className="mb-2 text-sm font-semibold text-slate-700">{label}</legend>
-                                <div className="grid gap-2 sm:grid-cols-2">
-                                  {offices.map((office) => {
-                                    const checked = selectedOfficeCodes.includes(office.unit_code);
-                                    return (
-                                      <label
-                                        key={office.id}
-                                        className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 text-sm transition ${
-                                          checked
-                                            ? "border-teal-500 bg-teal-50/70 ring-1 ring-teal-500/20"
-                                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
-                                        }`}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={checked}
-                                          onChange={(event) => {
-                                            setSelectedOfficeCodes((current) =>
-                                              event.target.checked
-                                                ? [...current, office.unit_code]
-                                                : current.filter((code) => code !== office.unit_code),
-                                            );
-                                          }}
-                                          className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0F9D8A]"
-                                        />
-                                        <span className="flex-1">
-                                          <span className="block font-medium text-slate-800">{office.name}</span>
-                                        </span>
-                                      </label>
-                                    );
-                                  })}
-                                </div>
-                              </fieldset>
-                            ))}
+                    {showOfficeMembership && (
+                      <StepCard step={3} title="Office/Unit membership" description="Optional: select the offices/units you belong to.">
+                        <fieldset>
+                          <div className="mb-3 flex justify-end">
+                            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-700 ring-1 ring-teal-600/20">
+                              {selectedOfficeCodes.length} selected
+                            </span>
                           </div>
-                        )}
-                      </fieldset>
-                    </StepCard>
+                          {officeChoices.length === 0 ? (
+                            <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+                              No offices/units are available right now.
+                            </p>
+                          ) : (
+                            <div className="max-h-72 space-y-4 overflow-y-auto pr-1">
+                              {officeSections.map(({ target_type, label, offices }) => (
+                                <fieldset key={target_type}>
+                                  <legend className="mb-2 text-sm font-semibold text-slate-700">{label}</legend>
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    {offices.map((office) => {
+                                      const checked = selectedOfficeCodes.includes(office.unit_code);
+                                      return (
+                                        <label
+                                          key={office.id}
+                                          className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 text-sm transition ${
+                                            checked
+                                              ? "border-teal-500 bg-teal-50/70 ring-1 ring-teal-500/20"
+                                              : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                                          }`}
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={(event) => {
+                                              setSelectedOfficeCodes((current) =>
+                                                event.target.checked
+                                                  ? [...current, office.unit_code]
+                                                  : current.filter((code) => code !== office.unit_code),
+                                              );
+                                            }}
+                                            className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0F9D8A]"
+                                          />
+                                          <span className="flex-1">
+                                            <span className="block font-medium text-slate-800">{office.name}</span>
+                                          </span>
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </fieldset>
+                              ))}
+                            </div>
+                          )}
+                        </fieldset>
+                      </StepCard>
+                    )}
 
-                    {/* Step 4: Account credentials */}
-                    <StepCard step={4} title="Account credentials" description="Enter your email address and choose a strong password.">
+                    <StepCard step={showOfficeMembership ? 4 : 3} title="Account credentials" description="Enter your email address and choose a strong password.">
                       <div className="space-y-5">
                         <div onKeyDown={(event) => {
                           if (event.key === "Escape") setShowEmailHelp(false);

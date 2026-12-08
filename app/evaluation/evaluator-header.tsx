@@ -8,7 +8,7 @@ import { apiFetch } from "../lib/api";
 
 export default function EvaluatorHeader({ currentPage }: { currentPage: string }) {
   const router = useRouter();
-  const isDashboard = currentPage === "evaluations";
+  const showEvaluationsLink = currentPage !== "evaluations" && currentPage !== "form";
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
 
@@ -43,9 +43,9 @@ export default function EvaluatorHeader({ currentPage }: { currentPage: string }
         </Link>
         <nav
           aria-label="Evaluator navigation"
-          className={isDashboard ? "flex justify-end" : "grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3"}
+          className={showEvaluationsLink ? "grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3" : "flex justify-end"}
         >
-          {!isDashboard && (
+          {showEvaluationsLink && (
             <Link
               href="/evaluation"
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-teal-800 bg-teal-800 px-3.5 py-2 text-center text-sm font-semibold text-white shadow-sm transition hover:border-teal-950 hover:bg-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 active:bg-teal-950"

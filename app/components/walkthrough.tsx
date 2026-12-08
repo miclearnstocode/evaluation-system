@@ -1,13 +1,15 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 type WalkthroughStep = {
   href: string;
   target: string;
   title: string;
   instruction: string;
+  awaitAction?: string;
+  allowBack?: boolean;
 };
 
 function scrollToFocusBox(target: HTMLElement, coach: HTMLElement | null) {
@@ -59,18 +61,33 @@ function updateSpotlight(overlay: HTMLDivElement, focusBox: HTMLDivElement, targ
 
 const WalkthroughContext = createContext<{
   active: boolean;
+  awaitingAction?: string;
   startOrResume: () => void;
+  advanceAfterAction: (action: string) => boolean;
+  resumeAfterNavigation: (action: string) => boolean;
 } | null>(null);
+
+export function useWalkthroughAction() {
+  return useContext(WalkthroughContext)?.advanceAfterAction;
+}
+
+export function useIsWalkthroughAwaiting(action: string) {
+  return useContext(WalkthroughContext)?.awaitingAction === action;
+}
+
+export function useWalkthroughNavigation() {
+  return useContext(WalkthroughContext)?.resumeAfterNavigation;
+}
 
 const secondaryButton = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 const primaryButton = "rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-900";
 
-export function StartWalkthroughButton() {
+export function StartWalkthroughButton({ label = "Start walkthrough" }: { label?: string }) {
   const walkthrough = useContext(WalkthroughContext);
   if (!walkthrough) return null;
   return (
     <button type="button" className="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-teal-950 hover:bg-teal-50" onClick={walkthrough.startOrResume}>
-      {walkthrough.active ? "Resume walkthrough" : "Start walkthrough"}
+      {walkthrough.active ? "Resume walkthrough" : label}
     </button>
   );
 }
@@ -82,10 +99,20 @@ export default function Walkthrough({ children, steps, tutorialHref }: {
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const currentPath = pathname.replace(/\/+$/, "");
   const [index, setIndex] = useState<number | null>(null);
   const [completed, setCompleted] = useState(false);
   const step = index === null ? null : steps[index];
-  const onStepPage = pathname.replace(/\/+$/, "") === step?.href;
+  const onStepPage = currentPath === step?.href;
+
+  const resumeAfterNavigation = useCallback((action: string) => {
+    const prior = steps.findIndex((candidate, index) =>
+      candidate.awaitAction === action && candidate.href !== currentPath && steps[index + 1]?.href === currentPath
+    );
+    if (prior < 0) return false;
+    setIndex(current => current === null || current === prior ? prior + 1 : current);
+    return true;
+  }, [currentPath, steps]);
 
   const coach = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -99,7 +126,6 @@ export default function Walkthrough({ children, steps, tutorialHref }: {
     const focusBox = focusBoxRef.current;
     if (!root || !overlay || !focusBox || !selector) return;
     let focusTarget: HTMLElement | null = null;
-    let firstScroll = true;
     let frame: number | null = null;
 
     function queueUpdate() {
@@ -118,10 +144,7 @@ export default function Walkthrough({ children, steps, tutorialHref }: {
         if (focusTarget) resizeObserver.unobserve(focusTarget);
         if (next) resizeObserver.observe(next);
         focusTarget = next;
-      }
-      if (next && firstScroll) {
-        firstScroll = false;
-        scrollToFocusBox(next, coach.current);
+        if (next) scrollToFocusBox(next, coach.current);
       }
       updateSpotlight(overlay, focusBox, next);
     };
@@ -146,17 +169,29 @@ export default function Walkthrough({ children, steps, tutorialHref }: {
   function goToStep(next: number) {
     setCompleted(false);
     setIndex(next);
-    if (pathname.replace(/\/+$/, "") !== steps[next].href) router.push(steps[next].href);
+    if (currentPath !== steps[next].href) router.push(`${steps[next].href}/`);
   }
 
   function finish() {
     setIndex(null);
     setCompleted(true);
-    router.push(tutorialHref);
+    if (currentPath !== tutorialHref) router.push(`${tutorialHref}/`);
   }
 
   return (
-    <WalkthroughContext.Provider value={{ active: step !== null, startOrResume: () => goToStep(index ?? 0) }}>
+    <WalkthroughContext.Provider value={{
+      active: step !== null,
+      awaitingAction: onStepPage ? step?.awaitAction : undefined,
+      startOrResume: () => goToStep(index ?? 0),
+      advanceAfterAction: action => {
+        if (index !== null && onStepPage && step?.awaitAction === action && index + 1 < steps.length) {
+          setIndex(current => current === index ? index + 1 : current);
+          return true;
+        }
+        return false;
+      },
+      resumeAfterNavigation,
+    }}>
       <div ref={overlayRef} aria-hidden="true" hidden
         className="pointer-events-none fixed inset-0 z-20 bg-slate-950/10 backdrop-blur-sm"
       />
@@ -174,18 +209,18 @@ export default function Walkthrough({ children, steps, tutorialHref }: {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={secondaryButton} onClick={() => setIndex(null)}>End walkthrough</button>
-            {index > 0 && <button type="button" className={secondaryButton} onClick={() => goToStep(index - 1)}>Back</button>}
+            {index > 0 && step.allowBack !== false && <button type="button" className={secondaryButton} onClick={() => goToStep(index - 1)}>Back</button>}
             {!onStepPage ? (
               <button type="button" className={primaryButton} onClick={() => goToStep(index)}>Return to step</button>
             ) : index === steps.length - 1 ? (
               <button type="button" className={primaryButton} onClick={finish}>Finish walkthrough</button>
-            ) : (
+            ) : !step.awaitAction && (
               <button type="button" className={primaryButton} onClick={() => goToStep(index + 1)}>Next step</button>
             )}
           </div>
         </aside>
       )}
-      {completed && pathname === tutorialHref && (
+      {completed && currentPath === tutorialHref && (
         <p role="status" className="mx-auto mb-5 max-w-7xl rounded-xl bg-teal-50 p-4 text-sm font-semibold text-teal-900">
           Walkthrough complete.
         </p>
