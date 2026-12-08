@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 
+NOT_APPLICABLE = "N/A"
 _CENT = Decimal("0.01")
 
 
@@ -18,6 +19,8 @@ def calculate_response_scores(
     answers_by_question = dict(individual_answers)
     question_scores: dict[int, Decimal | None] = {}
     section_scores = []
+    scored_sections = set()
+    has_not_applicable_rating = False
 
     for section in sections:
         section_total = Decimal("0")
@@ -27,6 +30,10 @@ def calculate_response_scores(
                 continue
             answer = answers_by_question[question_id]
             question_type = question["type"]
+            if question_type in {"scale", "rating"} and answer == NOT_APPLICABLE:
+                has_not_applicable_rating = True
+                question_scores[question_id] = None
+                continue
             if question_type == "text":
                 question_scores[question_id] = None
                 continue
@@ -48,6 +55,7 @@ def calculate_response_scores(
 
             score = _rounded(score)
             question_scores[question_id] = score
+            scored_sections.add(section["id"])
             section_total += score
 
         section_scores.append(
@@ -58,13 +66,15 @@ def calculate_response_scores(
             }
         )
 
-    total_score = _rounded(sum((item["score"] for item in section_scores), Decimal("0")))
+    if has_not_applicable_rating:
+        section_scores = [section for section in section_scores if section["section_id"] in scored_sections]
+
     section_count = len(section_scores)
-    mean_score = (
-        _rounded(total_score / Decimal(section_count))
-        if section_count
-        else Decimal("0.00")
-    )
+    if has_not_applicable_rating and not section_count:
+        total_score = mean_score = None
+    else:
+        total_score = _rounded(sum((item["score"] for item in section_scores), Decimal("0")))
+        mean_score = _rounded(total_score / Decimal(section_count)) if section_count else Decimal("0.00")
     return {
         "question_scores": question_scores,
         "section_scores": section_scores,

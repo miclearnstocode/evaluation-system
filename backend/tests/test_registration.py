@@ -6,6 +6,29 @@ from backend.routes.evaluator import _has_evaluator_target_access
 
 
 class RegistrationProfileTests(unittest.TestCase):
+    def test_office_access_uses_selected_roles_without_membership(self):
+        office = {
+            "id": 14,
+            "target_type": "office",
+            "active": 1,
+            "evaluator_roles": "teaching_faculty,director",
+        }
+        with patch("backend.routes.evaluator.fetch_one") as fetch:
+            for role in ("teaching_faculty", "director"):
+                with self.subTest(role=role):
+                    self.assertTrue(_has_evaluator_target_access(None, {"position_role": role}, office))
+            for role in ("student_leader", "non_teaching_staff", None):
+                with self.subTest(role=role):
+                    self.assertFalse(_has_evaluator_target_access(None, {"position_role": role}, office))
+            self.assertTrue(_has_evaluator_target_access(
+                None, {"position_role": "student_leader"},
+                {**office, "evaluator_roles": office["evaluator_roles"] + ",student_leader"},
+            ))
+            self.assertFalse(_has_evaluator_target_access(
+                None, {"position_role": "teaching_faculty"}, {**office, "active": 0}
+            ))
+            fetch.assert_not_called()
+
     def test_teaching_faculty_has_direct_vice_president_target_access(self):
         with patch("backend.routes.evaluator.fetch_one") as fetch:
             self.assertTrue(

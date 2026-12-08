@@ -37,7 +37,7 @@ const steps = [
     href: "/admin/submissions",
     target: '[aria-labelledby="review-targets-title"]',
     title: "Review submissions by office",
-    instruction: "Choose a cycle, then select an office in the highlighted list. Review submitted and pending counts and see the office and area means calculated from included responses.",
+    instruction: "Choose a cycle, then select an office in the highlighted list to see its evaluator responses.",
   },
   {
     href: "/admin/submissions",

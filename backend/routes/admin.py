@@ -1,13 +1,15 @@
 from __future__ import annotations
-import json
+from collections import Counter, defaultdict
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from flask import Blueprint
 
 if __package__ and "." in __package__:
     from ..core import *
+    from ..response_crypto import ascii_text, response_link, unseal
 else:
     from core import *
+    from response_crypto import ascii_text, response_link, unseal
 
 bp = Blueprint("admin_api", __name__)
 
@@ -18,6 +20,7 @@ TARGET_ENTITIES = {
     "director": ("directors", "director_id", False),
     "rde_director": ("rde_directors", "rde_director_id", False),
     "rde_center_director": ("rde_center_directors", "rde_center_director_id", False),
+    "office": ("offices", "office_id", False),
 }
 
 
@@ -94,6 +97,31 @@ def _update_target(cursor: Any, target_id: int, name: str | None = None, active:
         cursor.execute("UPDATE targets SET active = %s WHERE id = %s", (active, target_id))
 
 
+def _attach_response_scores(cursor, rows, cycle_id, target_id=None):
+    by_link = {}
+    for row in rows:
+        token = row.pop("submission_token")
+        row.update(total_score=None, mean_score=None, section_scores=None)
+        if token is not None and row.get("response_enabled", True):
+            by_link[response_link(token)] = row
+    if not by_link:
+        return
+    query = "SELECT score_link_token, score_payload FROM evaluator_response_scores WHERE cycle_id = %s"
+    params = (cycle_id,)
+    if target_id is not None:
+        query += " AND target_id = %s"
+        params += (target_id,)
+    for score in fetch_all(cursor, query, params):
+        row = by_link.get(ascii_text(score["score_link_token"]))
+        if row is not None:
+            payload = unseal("scores", score["score_payload"])
+            row.update(
+                total_score=payload["total_score"],
+                mean_score=payload["mean_score"],
+                section_scores=payload["section_scores"],
+            )
+
+
 def _retract_submission(cursor: Any, submission_token: str) -> None:
     participation = fetch_one(
         cursor,
@@ -102,36 +130,10 @@ def _retract_submission(cursor: Any, submission_token: str) -> None:
     )
     if not participation:
         return
-    answers = fetch_all(
-        cursor,
-        "SELECT ea.question_id, ea.answer_value, q.question_type "
-        "FROM evaluator_answers ea JOIN questions q ON q.id = ea.question_id "
-        "WHERE ea.submission_token = %s",
-        (submission_token,),
-    )
-    for answer in answers:
-        value = answer["answer_value"]
-        if isinstance(value, (str, bytes, bytearray)):
-            value = json.loads(value)
-        if answer["question_type"] == "text":
-            continue
-        option_keys = value if answer["question_type"] == "multi_choice" else [value]
-        for option_key in option_keys:
-            cursor.execute(
-                "UPDATE answer_tallies SET cnt = cnt - 1 "
-                "WHERE cycle_id = %s AND target_id = %s AND question_id = %s "
-                "AND option_key = %s AND cnt > 0",
-                (
-                    participation["cycle_id"],
-                    participation["target_id"],
-                    answer["question_id"],
-                    str(int(option_key)),
-                ),
-            )
-    cursor.execute(
-        "DELETE FROM answer_tallies WHERE cycle_id = %s AND target_id = %s AND cnt = 0",
-        (participation["cycle_id"], participation["target_id"]),
-    )
+    link = response_link(submission_token)
+    cursor.execute("DELETE FROM evaluator_answers WHERE submission_token = %s", (link,))
+    cursor.execute("DELETE FROM comments WHERE submission_token = %s", (link,))
+    cursor.execute("DELETE FROM evaluator_response_scores WHERE score_link_token = %s", (link,))
     cursor.execute(
         "UPDATE response_counts SET total_submissions = total_submissions - 1 "
         "WHERE cycle_id = %s AND target_id = %s AND total_submissions > 0",
@@ -213,12 +215,17 @@ def list_offices():
         rows = fetch_all(
             cursor,
             "SELECT tc.id, tc.campus_id, tc.name, tc.is_central, "
-            "tc.target_type AS office_type, tc.active, "
+            "tc.target_type AS office_type, tc.active, o.evaluator_roles, "
             "c.name AS campus_name FROM target_catalog tc "
             "LEFT JOIN campuses c ON c.id = tc.campus_id "
+            "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
             "ORDER BY c.name, tc.name",
         )
         cursor.close()
+    for row in rows:
+        roles = row.pop("evaluator_roles")
+        if row["office_type"] == "office":
+            row["evaluator_roles"] = roles.split(",") if roles else []
     return jsonify(items=rows)
 
 
@@ -231,8 +238,15 @@ def create_office():
     target_type = payload.get("target_type")
     if target_type is None:
         target_type = "director" if payload.get("office_type") == "central_admin" else "satellite_college_director"
-    if not name or len(name) > 255 or target_type not in TARGET_ENTITIES:
+    if not name or len(name) > 255 or not isinstance(target_type, str) or target_type not in TARGET_ENTITIES:
         raise ApiError("A valid target name and type are required.")
+    evaluator_roles = payload.get("evaluator_roles")
+    if target_type == "office" and (
+        not isinstance(evaluator_roles, list)
+        or not evaluator_roles
+        or any(not isinstance(role, str) or role not in OFFICE_EVALUATOR_ROLES for role in evaluator_roles)
+    ):
+        raise ApiError("Select at least one eligible evaluator role for this office.")
     is_central = (
         _bool_value(payload["is_central"], "is_central")
         if "is_central" in payload
@@ -250,6 +264,18 @@ def create_office():
         if not code or len(code) > 50:
             raise ApiError("A valid target code is required.")
         target_id = _create_target(cursor, target_type, code, name, campus_id, is_central)
+        if target_type == "office":
+            cursor.execute(
+                "UPDATE offices o JOIN targets t ON t.office_id = o.id "
+                "SET o.evaluator_roles = %s WHERE t.id = %s",
+                (",".join(sorted(set(evaluator_roles))), target_id),
+            )
+            cursor.execute(
+                "INSERT IGNORE INTO cycle_targets (cycle_id, target_id) "
+                "SELECT id, %s FROM eval_cycles WHERE status = 'draft' "
+                "OR (status = 'open' AND closes_at > UTC_TIMESTAMP())",
+                (target_id,),
+            )
         conn.commit()
         cursor.close()
     return jsonify(id=target_id), 201
@@ -942,11 +968,9 @@ def _average_scores(scores: list[Decimal]) -> float | None:
 
 
 @bp.get("/api/admin/standing")
-@require_role()
+@require_role("super_admin")
 def office_standing():
     actor = request_user()
-    if actor["role"] not in {"admin", "super_admin"}:
-        raise ApiError("You do not have permission to access this resource.", 403)
 
     with connection() as conn:
         cursor = conn.cursor(dictionary=True)
@@ -978,30 +1002,19 @@ def office_standing():
             {"id": item["id"], "name": item["name"], "status": item["status"]}
             for item in cycles
         ]
-        sections = []
-        if actor["role"] == "super_admin":
-            sections = fetch_all(
-                cursor,
-                "SELECT id, title FROM sections WHERE survey_id = %s ORDER BY sort_order, id",
-                (cycle["survey_id"],),
-            )
-            score_rows = fetch_all(
-                cursor,
-                "SELECT ers.target_id, ers.mean_score, ers.section_scores "
-                "FROM evaluator_response_scores ers "
-                "JOIN participation p ON p.submission_token = ers.score_link_token "
-                "WHERE ers.cycle_id = %s AND p.response_enabled = 1 "
-                "ORDER BY ers.target_id, p.submitted_at, p.id",
-                (cycle["id"],),
-            )
-        else:
-            score_rows = fetch_all(
-                cursor,
-                "SELECT ers.target_id, ers.mean_score FROM evaluator_response_scores ers "
-                "JOIN participation p ON p.submission_token = ers.score_link_token "
-                "WHERE ers.cycle_id = %s AND p.response_enabled = 1 ORDER BY ers.target_id",
-                (cycle["id"],),
-            )
+        sections = fetch_all(
+            cursor,
+            "SELECT id, title FROM sections WHERE survey_id = %s ORDER BY sort_order, id",
+            (cycle["survey_id"],),
+        )
+        score_rows = fetch_all(
+            cursor,
+            "SELECT target_id, submission_token FROM participation "
+            "WHERE cycle_id = %s AND response_enabled = 1 "
+            "ORDER BY target_id, submitted_at, id",
+            (cycle["id"],),
+        )
+        _attach_response_scores(cursor, score_rows, cycle["id"])
         targets = fetch_all(
             cursor,
             "SELECT t.id AS target_id, tc.name AS target_name, tc.target_type, "
@@ -1025,39 +1038,36 @@ def office_standing():
             item = {
                 **target,
                 "office_mean_score": _average_scores(
-                    [Decimal(str(row["mean_score"])) for row in target_scores]
+                    [Decimal(str(row["mean_score"])) for row in target_scores if row["mean_score"] is not None]
                 ),
             }
-            if actor["role"] == "super_admin":
-                item["response_count"] = len(target_scores)
-                section_values: dict[int, list[Decimal]] = {
-                    section_id: [] for section_id in section_ids
+            item["response_count"] = len(target_scores)
+            section_values: dict[int, list[Decimal]] = {
+                section_id: [] for section_id in section_ids
+            }
+            for row in target_scores:
+                for section_score in row["section_scores"] or []:
+                    section_id = section_score["section_id"]
+                    if section_id in section_values:
+                        section_values[section_id].append(
+                            Decimal(str(section_score["score"]))
+                        )
+            item["section_means"] = [
+                {
+                    "section_id": section["id"],
+                    "title": section["title"],
+                    "mean_score": _average_scores(section_values[section["id"]]),
                 }
-                for row in target_scores:
-                    section_scores = row["section_scores"]
-                    if isinstance(section_scores, (str, bytes, bytearray)):
-                        section_scores = json.loads(section_scores)
-                    for section_score in section_scores:
-                        section_id = section_score["section_id"]
-                        if section_id in section_values:
-                            section_values[section_id].append(
-                                Decimal(str(section_score["score"]))
-                            )
-                item["section_means"] = [
-                    {
-                        "section_id": section["id"],
-                        "title": section["title"],
-                        "mean_score": _average_scores(section_values[section["id"]]),
-                    }
-                    for section in sections
-                ]
-                item["evaluator_means"] = [
-                    {
-                        "evaluator_number": number,
-                        "mean_score": float(row["mean_score"]),
-                    }
-                    for number, row in enumerate(target_scores, start=1)
-                ]
+                for section in sections
+            ]
+            item["evaluator_means"] = [
+                {
+                    "evaluator_number": number,
+                    "mean_score": float(row["mean_score"]),
+                }
+                for number, row in enumerate(target_scores, start=1)
+                if row["mean_score"] is not None
+            ]
             items.append(item)
 
         _audit(cursor, actor, "view", "office_standing", cycle["id"])
@@ -1082,56 +1092,28 @@ def list_submissions():
         cursor = conn.cursor(dictionary=True)
         cycle = fetch_one(
             cursor,
-            "SELECT id, status, survey_id FROM eval_cycles WHERE id = %s",
+            "SELECT id, status FROM eval_cycles WHERE id = %s",
             (cycle_id,),
         )
         if not cycle or cycle["status"] not in {"open", "closed"}:
             raise ApiError("Submissions are available only for open or closed cycles.", 409)
         if not _load_cycle_target(cursor, cycle_id, target_id):
             raise ApiError("Target not found in this cycle.", 404)
-            
-        sections = fetch_all(
-            cursor,
-            "SELECT id, title FROM sections WHERE survey_id = %s ORDER BY sort_order, id",
-            (cycle["survey_id"],),
-        )
+
         rows = fetch_all(
             cursor,
             "SELECT p.id IS NOT NULL AS submitted, u.id AS evaluator_id, "
             "p.response_enabled, "
-            "CONCAT_WS(' ', u.first_name, u.last_name) AS evaluator_name, "
-            "ers.mean_score, ers.section_scores "
+            "CONCAT_WS(' ', u.first_name, u.last_name) AS evaluator_name "
             "FROM users u "
             "LEFT JOIN participation p ON p.user_id = u.id AND p.cycle_id = %s AND p.target_id = %s "
-            "LEFT JOIN evaluator_response_scores ers ON ers.score_link_token = p.submission_token "
-            "WHERE u.role = 'evaluator' AND (u.active = 1 OR p.id IS NOT NULL) "
+            "JOIN targets t ON t.id = %s "
+            "LEFT JOIN offices o ON t.office_id = o.id "
+            "WHERE u.role = 'evaluator' AND (p.id IS NOT NULL OR "
+            "(u.active = 1 AND (o.id IS NULL OR FIND_IN_SET(u.position_role, o.evaluator_roles)))) "
             "ORDER BY p.id IS NULL, u.last_name, u.first_name",
-            (cycle_id, target_id),
+            (cycle_id, target_id, target_id),
         )
-        section_values: dict[int, list[Decimal]] = {
-            section["id"]: [] for section in sections
-        }
-        for row in rows:
-            if not row["submitted"] or not row["response_enabled"]:
-                continue
-            section_scores = row.get("section_scores")
-            if isinstance(section_scores, (str, bytes, bytearray)):
-                section_scores = json.loads(section_scores)
-            for section_score in section_scores or []:
-                section_id = section_score["section_id"]
-                if section_id in section_values:
-                    section_values[section_id].append(
-                        Decimal(str(section_score["score"]))
-                    )
-
-        section_means = [
-            {
-                "section_id": section["id"],
-                "title": section["title"],
-                "mean_score": _average_scores(section_values[section["id"]]),
-            }
-            for section in sections
-        ]
         items = [
             {
                 "evaluator_id": row["evaluator_id"],
@@ -1141,18 +1123,11 @@ def list_submissions():
             }
             for row in rows
         ]
-        office_mean = _average_scores(
-            [
-                Decimal(str(row["mean_score"]))
-                for row in rows
-                if row["submitted"] and row["response_enabled"] and row["mean_score"] is not None
-            ]
-        )
         _audit(cursor, actor, "view", "submission_list", f"{cycle_id}:{target_id}")
         conn.commit()
         cursor.close()
 
-    return jsonify(items=items, office_mean=office_mean, section_means=section_means)
+    return jsonify(items=items)
 
 
 @bp.patch("/api/admin/submissions/response-status")
@@ -1185,7 +1160,6 @@ def update_evaluator_response_status():
                 cursor,
                 "SELECT p.id, p.response_enabled FROM participation p "
                 "JOIN users u ON u.id = p.user_id AND u.role = 'evaluator' "
-                "JOIN evaluator_response_scores ers ON ers.score_link_token = p.submission_token "
                 "WHERE p.user_id = %s AND p.cycle_id = %s AND p.target_id = %s FOR UPDATE",
                 (evaluator_id, cycle_id, target_id),
             )
@@ -1239,15 +1213,14 @@ def list_super_admin_submissions():
         )
         items = fetch_all(
             cursor,
-            "SELECT p.submission_token IS NOT NULL AS submitted, p.response_enabled, ers.total_score, "
-            "ers.mean_score, ers.section_scores "
+            "SELECT p.submission_token IS NOT NULL AS submitted, p.response_enabled, p.submission_token "
             "FROM users u "
             "LEFT JOIN participation p ON p.user_id = u.id AND p.cycle_id = %s AND p.target_id = %s "
-            "LEFT JOIN evaluator_response_scores ers ON ers.score_link_token = p.submission_token "
             "WHERE u.role = 'evaluator' AND (u.active = 1 OR p.id IS NOT NULL) "
             "ORDER BY u.id",
             (cycle_id, target_id),
         )
+        _attach_response_scores(cursor, items, cycle_id, target_id)
         section_values: dict[int, list[Decimal]] = {
             section["id"]: [] for section in sections
         }
@@ -1255,8 +1228,6 @@ def list_super_admin_submissions():
             if not item["submitted"] or not item["response_enabled"]:
                 continue
             section_scores = item.get("section_scores")
-            if isinstance(section_scores, (str, bytes, bytearray)):
-                section_scores = json.loads(section_scores)
             for section_score in section_scores or []:
                 section_id = section_score["section_id"]
                 if section_id in section_values:
@@ -1312,11 +1283,11 @@ def super_admin_office_comments():
             "SELECT q.prompt AS question, cm.comment_text AS body "
             "FROM comments cm JOIN questions q ON q.id = cm.question_id "
             "WHERE cm.cycle_id = %s AND cm.target_id = %s "
-            "ORDER BY q.sort_order, q.id, SHA2(cm.comment_text, 256)",
+            "ORDER BY q.sort_order, q.id, cm.comment_text",
             (cycle_id, target_id),
         )
         items = [
-            {"question": row["question"], "body": _redact_email_addresses(row["body"])}
+            {"question": row["question"], "body": _redact_email_addresses(unseal("comment", row["body"]))}
             for row in comments
         ]
         _audit(cursor, request_user(), "view", "office_comments", f"{cycle_id}:{target_id}")
@@ -1325,112 +1296,213 @@ def super_admin_office_comments():
     return jsonify(items=items)
 
 
-@bp.post("/api/admin/submissions/review")
-@require_role("admin")
-def review_submission():
-    payload = _json_body()
-    try:
-        submission_token = str(uuid.UUID(payload.get("submission_token", "")))
-    except (AttributeError, TypeError, ValueError):
-        raise ApiError("Submission not found.", 404) from None
-    actor = request_user()
-    with connection() as conn:
-        cursor = conn.cursor(dictionary=True)
-        submission = fetch_one(
-            cursor,
-            "SELECT cycle_id, target_id FROM participation WHERE submission_token = %s",
-            (submission_token,),
-        )
-        if not submission:
-            raise ApiError("Submission not found.", 404)
-        cycle = fetch_one(
-            cursor,
-            "SELECT status, opens_at, closes_at FROM eval_cycles WHERE id = %s",
-            (submission["cycle_id"],),
-        )
-        if not cycle or not (_cycle_is_open(cycle) or _cycle_is_closed(cycle)):
-            raise ApiError("Submissions can be reviewed only while a cycle is open or after it closes.", 409)
-        answers = fetch_all(
-            cursor,
-            "SELECT ea.question_id, ea.answer_value, ea.score, q.prompt, q.question_type "
-            "FROM evaluator_answers ea JOIN questions q ON q.id = ea.question_id "
-            "WHERE ea.submission_token = %s ORDER BY q.sort_order, q.id",
-            (submission_token,),
-        )
-        for answer in answers:
-            value = answer["answer_value"]
-            if isinstance(value, (str, bytes, bytearray)):
-                value = json.loads(value)
-            if answer["question_type"] == "single_choice":
-                option = fetch_one(
-                    cursor,
-                    "SELECT option_text FROM question_options WHERE id = %s",
-                    (value,),
-                )
-                value = option["option_text"] if option else str(value)
-            elif answer["question_type"] == "multi_choice" and value:
-                placeholders = ", ".join(["%s"] * len(value))
-                options = fetch_all(
-                    cursor,
-                    f"SELECT id, option_text FROM question_options WHERE id IN ({placeholders})",
-                    tuple(value),
-                )
-                labels = {option["id"]: option["option_text"] for option in options}
-                value = [labels.get(option_id, str(option_id)) for option_id in value]
-            elif answer["question_type"] == "yes_no":
-                value = "Yes" if value else "No"
-            elif answer["question_type"] == "text":
-                value = _redact_email_addresses(value)
-            answer["answer"] = value
-            answer["score"] = float(answer["score"]) if answer["score"] is not None else None
-            del answer["answer_value"]
-        comments = fetch_all(
-            cursor,
-            "SELECT cm.id, cm.question_id, q.prompt AS question, cm.comment_text, cm.status "
-            "FROM comments cm JOIN questions q ON q.id = cm.question_id "
-            "WHERE cm.submission_token = %s ORDER BY q.sort_order, q.id",
-            (submission_token,),
-        )
-        for comment in comments:
-            comment["comment_text"] = _redact_email_addresses(comment["comment_text"])
-        _audit(cursor, actor, "view", "submission_review", f"{submission['cycle_id']}:{submission['target_id']}")
-        conn.commit()
-        cursor.close()
-    return jsonify(answers=answers, comments=comments)
-
-
-@bp.delete("/api/admin/submissions")
-@require_role("admin")
-def delete_submission():
-    payload = _json_body()
-    try:
-        submission_token = str(uuid.UUID(payload.get("submission_token", "")))
-    except (AttributeError, TypeError, ValueError):
-        raise ApiError("Submission not found.", 404) from None
-    actor = request_user()
-    with connection() as conn:
-        cursor = conn.cursor(dictionary=True)
-        conn.start_transaction()
-        try:
-            submission = fetch_one(
-                cursor,
-                "SELECT cycle_id, target_id FROM participation "
-                "WHERE submission_token = %s FOR UPDATE",
-                (submission_token,),
-            )
-            if not submission:
-                raise ApiError("Submission not found.", 404)
-            _retract_submission(cursor, submission_token)
-            _audit(cursor, actor, "delete", "submission", f"{submission['cycle_id']}:{submission['target_id']}")
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            cursor.close()
-    return jsonify(status="deleted")
-
-
+@bp.post("/api/admin/submissions/review")
+
+@require_role("super_admin")
+
+def review_submission():
+
+    payload = _json_body()
+
+    try:
+
+        submission_token = str(uuid.UUID(payload.get("submission_token", "")))
+
+    except (AttributeError, TypeError, ValueError):
+
+        raise ApiError("Submission not found.", 404) from None
+
+    actor = request_user()
+
+    with connection() as conn:
+
+        cursor = conn.cursor(dictionary=True)
+
+        submission = fetch_one(
+
+            cursor,
+
+            "SELECT cycle_id, target_id FROM participation WHERE submission_token = %s",
+
+            (submission_token,),
+
+        )
+
+        if not submission:
+
+            raise ApiError("Submission not found.", 404)
+
+        cycle = fetch_one(
+
+            cursor,
+
+            "SELECT status, opens_at, closes_at FROM eval_cycles WHERE id = %s",
+
+            (submission["cycle_id"],),
+
+        )
+
+        if not cycle or not (_cycle_is_open(cycle) or _cycle_is_closed(cycle)):
+
+            raise ApiError("Submissions can be reviewed only while a cycle is open or after it closes.", 409)
+
+        answers = fetch_all(
+
+            cursor,
+
+            "SELECT ea.question_id, ea.answer_payload, q.prompt, q.question_type "
+
+            "FROM evaluator_answers ea JOIN questions q ON q.id = ea.question_id "
+
+            "WHERE ea.submission_token = %s ORDER BY q.sort_order, q.id",
+
+            (response_link(submission_token),),
+
+        )
+
+        for answer in answers:
+
+            payload = unseal("answer", answer.pop("answer_payload"))
+            value = payload["value"]
+
+            if answer["question_type"] == "single_choice":
+
+                option = fetch_one(
+
+                    cursor,
+
+                    "SELECT option_text FROM question_options WHERE id = %s",
+
+                    (value,),
+
+                )
+
+                value = option["option_text"] if option else str(value)
+
+            elif answer["question_type"] == "multi_choice" and value:
+
+                placeholders = ", ".join(["%s"] * len(value))
+
+                options = fetch_all(
+
+                    cursor,
+
+                    f"SELECT id, option_text FROM question_options WHERE id IN ({placeholders})",
+
+                    tuple(value),
+
+                )
+
+                labels = {option["id"]: option["option_text"] for option in options}
+
+                value = [labels.get(option_id, str(option_id)) for option_id in value]
+
+            elif answer["question_type"] == "yes_no":
+
+                value = "Yes" if value else "No"
+
+            elif answer["question_type"] == "text":
+
+                value = _redact_email_addresses(value)
+
+            answer["answer"] = value
+
+            answer["score"] = payload["score"]
+
+        comments = fetch_all(
+
+            cursor,
+
+            "SELECT cm.id, cm.question_id, q.prompt AS question, cm.comment_text, cm.status "
+
+            "FROM comments cm JOIN questions q ON q.id = cm.question_id "
+
+            "WHERE cm.submission_token = %s ORDER BY q.sort_order, q.id",
+
+            (response_link(submission_token),),
+
+        )
+
+        for comment in comments:
+
+            comment["comment_text"] = _redact_email_addresses(unseal("comment", comment["comment_text"]))
+
+        _audit(cursor, actor, "view", "submission_review", f"{submission['cycle_id']}:{submission['target_id']}")
+
+        conn.commit()
+
+        cursor.close()
+
+    return jsonify(answers=answers, comments=comments)
+
+
+
+
+
+@bp.delete("/api/admin/submissions")
+
+@require_role("admin")
+
+def delete_submission():
+
+    payload = _json_body()
+
+    try:
+
+        submission_token = str(uuid.UUID(payload.get("submission_token", "")))
+
+    except (AttributeError, TypeError, ValueError):
+
+        raise ApiError("Submission not found.", 404) from None
+
+    actor = request_user()
+
+    with connection() as conn:
+
+        cursor = conn.cursor(dictionary=True)
+
+        conn.start_transaction()
+
+        try:
+
+            submission = fetch_one(
+
+                cursor,
+
+                "SELECT cycle_id, target_id FROM participation "
+
+                "WHERE submission_token = %s FOR UPDATE",
+
+                (submission_token,),
+
+            )
+
+            if not submission:
+
+                raise ApiError("Submission not found.", 404)
+
+            _retract_submission(cursor, submission_token)
+
+            _audit(cursor, actor, "delete", "submission", f"{submission['cycle_id']}:{submission['target_id']}")
+
+            conn.commit()
+
+        except Exception:
+
+            conn.rollback()
+
+            raise
+
+        finally:
+
+            cursor.close()
+
+    return jsonify(status="deleted")
+
+
+
+
+
 @bp.get("/api/admin/results/options")
 @require_role("super_admin")
 def results_options():
@@ -1509,13 +1581,13 @@ def results():
         survey = _load_survey(cursor, cycle["survey_id"])
         answer_rows = fetch_all(
             cursor,
-            "SELECT response_id, question_id, answer_value, score AS question_score "
+            "SELECT response_id, question_id, answer_payload "
             "FROM evaluator_answers WHERE cycle_id = %s AND target_id = %s ORDER BY RAND()",
             (cycle_id, target_id),
         )
         score_rows = fetch_all(
             cursor,
-            "SELECT ers.response_id, ers.total_score, ers.mean_score, ers.section_scores "
+            "SELECT ers.response_id, ers.score_payload "
             "FROM evaluator_response_scores ers "
             "WHERE ers.cycle_id = %s AND ers.target_id = %s ORDER BY RAND()",
             (cycle_id, target_id),
@@ -1527,25 +1599,24 @@ def results():
         }
         response_answers: dict[str, dict[str, Any]] = {}
         for row in score_rows:
-            section_scores = row["section_scores"]
-            if isinstance(section_scores, (str, bytes, bytearray)):
-                section_scores = json.loads(section_scores)
+            scores = unseal("scores", row["score_payload"])
             response_answers[row["response_id"]] = {
                 "answers": {},
-                "total_score": float(row["total_score"]),
-                "mean_score": float(row["mean_score"]),
-                "section_scores": [
-                    {**section, "score": float(section["score"])}
-                    for section in section_scores
-                ],
+                "total_score": scores["total_score"],
+                "mean_score": scores["mean_score"],
+                "section_scores": scores["section_scores"],
             }
+        distributions_by_question = defaultdict(Counter)
         for row in answer_rows:
             question = questions_by_id.get(row["question_id"])
             if not question or question["type"] == "text":
                 continue
-            answer_value = row["answer_value"]
-            if isinstance(answer_value, (str, bytes, bytearray)):
-                answer_value = json.loads(answer_value)
+            answer = unseal("answer", row["answer_payload"])
+            answer_value = answer["value"]
+            if answer_value != NOT_APPLICABLE:
+                distribution = distributions_by_question[row["question_id"]]
+                values = answer_value if question["type"] == "multi_choice" else [answer_value]
+                distribution.update(int(value) for value in values)
             if question["type"] == "single_choice":
                 answer_value = next(
                     (option["label"] for option in question["options"] if option["id"] == answer_value),
@@ -1560,7 +1631,7 @@ def results():
             response["answers"][row["question_id"]] = {
                 "question": question["question_text"],
                 "answer": answer_value,
-                "score": float(row["question_score"]) if row["question_score"] is not None else None,
+                "score": answer["score"],
             }
         individual_responses = []
         for response in response_answers.values():
@@ -1578,24 +1649,12 @@ def results():
         question_results = []
         for section in survey["sections"]:
             for question in section["questions"]:
-                distributions = fetch_all(
-                    cursor,
-                    "SELECT option_key, SUM(cnt) AS count FROM answer_tallies "
-                    "WHERE cycle_id = %s AND target_id = %s AND question_id = %s "
-                    "GROUP BY option_key ORDER BY option_key",
-                    (cycle_id, target_id, question["id"]),
-                )
-                value_count = sum(int(row["count"]) for row in distributions)
-                normalized_distributions = []
-                for row in distributions:
-                    value = row["option_key"]
-                    if question["type"] in {"scale", "rating", "yes_no"}:
-                        value = int(value)
-                    elif value.isdigit():
-                        value = int(value)
-                    normalized_distributions.append(
-                        {**row, "value": value, "count": int(row["count"])}
-                    )
+                distribution = distributions_by_question[question["id"]]
+                value_count = sum(distribution.values())
+                normalized_distributions = [
+                    {"value": value, "count": count}
+                    for value, count in sorted(distribution.items(), key=lambda item: str(item[0]))
+                ]
                 mean = (
                     round(sum(row["value"] * row["count"] for row in normalized_distributions) / value_count, 2)
                     if question["type"] in {"scale", "rating", "yes_no"} and value_count
@@ -1666,7 +1725,7 @@ def list_comments():
                 "id": row["id"],
                 "question_id": row["question_id"],
                 "question": row["question_text"],
-                "body": _redact_email_addresses(row["body"]),
+                "body": _redact_email_addresses(unseal("comment", row["body"])),
                 "status": row["status"],
             }
             for row in rows
@@ -1750,26 +1809,33 @@ def cycle_results_summary():
             raise ApiError("Results are available only for open or closed cycles.", 409)
         rows = fetch_all(
             cursor,
-            "SELECT tc.id, tc.name, c.name AS campus, p.user_id, u.position_role, "
-            "s.total_score, s.mean_score FROM cycle_targets ct "
+            "SELECT tc.id, tc.name, tc.code, tc.target_type, c.name AS campus, "
+            "p.user_id, u.position_role, p.submission_token, p.response_enabled "
+            "FROM cycle_targets ct "
             "JOIN target_catalog tc ON tc.id = ct.target_id "
             "LEFT JOIN campuses c ON c.id = tc.campus_id "
             "LEFT JOIN participation p ON p.cycle_id = ct.cycle_id AND p.target_id = ct.target_id "
             "LEFT JOIN users u ON u.id = p.user_id "
-            "LEFT JOIN evaluator_response_scores s ON s.score_link_token = p.submission_token "
             "WHERE ct.cycle_id = %s ORDER BY tc.name, tc.id, p.id",
             (cycle_id,),
         )
+        _attach_response_scores(cursor, rows, cycle_id)
         offices = {}
         evaluators = set()
         for row in rows:
             office = offices.setdefault(row["id"], {
-                "id": row["id"], "name": row["name"], "campus": row["campus"], "responses": [],
+                "id": row["id"],
+                "name": row["name"],
+                "code": row["code"],
+                "target_type": row["target_type"],
+                "campus": row["campus"],
+                "responses": [],
             })
             if row["user_id"] is not None:
                 evaluators.add(row["user_id"])
                 office["responses"].append({
                     "role": row["position_role"] or "unspecified",
+                    "included": bool(row["response_enabled"]),
                     "total": float(row["total_score"]) if row["total_score"] is not None else None,
                     "mean": float(row["mean_score"]) if row["mean_score"] is not None else None,
                 })

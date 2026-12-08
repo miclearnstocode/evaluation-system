@@ -41,15 +41,9 @@ erDiagram
     users ||--o{ participation : user_id
     eval_cycles ||--o{ participation : cycle_id
     targets ||--o{ participation : target_id
-    participation ||--o{ evaluator_answers : submission_token
-    participation ||--o{ comments : submission_token
-    participation ||--o| evaluator_response_scores : score_link_token
     questions ||--o{ evaluator_answers : question_id
     questions ||--o{ comments : question_id
     question_options |o--o{ evaluator_answers : selected_option_id
-    eval_cycles ||--o{ answer_tallies : cycle_id
-    targets ||--o{ answer_tallies : target_id
-    questions ||--o{ answer_tallies : question_id
     eval_cycles ||--o{ response_counts : cycle_id
     targets ||--o{ response_counts : target_id
     eval_cycles ||--o{ evaluator_response_scores : cycle_id
@@ -76,7 +70,7 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 | `rde_directors` | Research, Development, and Extension director targets. |
 | `rde_center_directors` | Director targets for individual RDE centers. |
 | `targets` | Common evaluation target registry. A target points to exactly one of the six target-specific tables, with optional campus, central, and active flags, and an optional `office_head_name` holding the name of the designated office head being evaluated (for example, `Dr. Leo Andrew B. Biclar`; officers-in-charge are stored with an `(OIC)` suffix). The name is plain text, not a link to a user account, and one person can head more than one office. Cycles, assignments, participation, and aggregate results reference it. |
-| `users` | Super-admin, admin, and evaluator accounts, authentication, campus, registration role, service range, and active status. Admin accounts manage the system and can view aggregate office means. Super admins are results-only and can access evaluator-level means and detailed results, but cannot manage system configuration or submissions. |
+| `users` | Super-admin, admin, and evaluator accounts, authentication, campus, registration role, service range, and active status. Admin accounts manage the system and evaluator response inclusion. Super admins are results-only and can access evaluator-level means and detailed results, but cannot manage system configuration or submissions. |
 | `user_office_assignments` | Many-to-many links between users and targets, with `head` or `member` assignment role. Registration stores selected office/unit memberships as `member` rows; evaluator target listings and submission endpoints use those rows to restrict evaluable offices/units. |
 
 ### Surveys and evaluation setup
@@ -96,11 +90,10 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 | Table | Purpose and connections |
 |---|---|
 | `participation` | Identity/participation ledger. One row per user, cycle, and target, with a unique random submission token and a `response_enabled` flag controlling whether a submitted response contributes to score means. |
-| `evaluator_answers` | Per-question answer values and optional scores, grouped by response ID. The submission token is a restricted deletion/review link; answers contain no user ID or email. |
-| `comments` | Free-text comment and moderation status, linked to a question and submission token. It contains no user ID or email. |
-| `answer_tallies` | Aggregate option counts by cycle, target, question, and option key. It contains no submission token or user ID. |
+| `evaluator_answers` | Encrypted per-question answer values and optional scores, grouped by response ID. A keyed lookup token supports application-side review and deletion. |
+| `comments` | Encrypted free-text body and a queryable moderation status, linked to a question and keyed lookup token. |
 | `response_counts` | Aggregate submission totals by cycle and target. |
-| `evaluator_response_scores` | Anonymous total, mean, and per-section scores grouped by response ID. Its private score-link token supports cascading deletion from participation. |
+| `evaluator_response_scores` | Encrypted total, mean, and per-section scores grouped by response ID. Its keyed lookup token supports application-side review and deletion. |
 | `admin_audit_log` | Administrative actions and timestamps, linked to the acting admin account. |
 
 ## Views
@@ -112,16 +105,12 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 
 ## Privacy and deletion behavior
 
-- Admin result/review queries must not join `evaluator_answers` or `comments`
-  to `participation` or `users`. Review looks up the token separately and
-  returns answer/comment content without the token or evaluator identity.
-- The random submission token is present in `evaluator_answers`, `comments`,
-  and the score-link field so deletion can cascade. Anyone with direct database
-  access to both those tables and `participation` could correlate a submission;
-  limit database credentials and do not expose tokens in answer responses.
-- Deleting a submission retracts its tallies and response count, then deletes
-  the participation row. Foreign-key cascades remove linked answers, comments,
-  and score summaries. Evaluator-account deletion performs the same retraction
-  for each of the user's submissions before deleting the account.
+- The application computes an HMAC of the random participation token to
+  find matching response rows. The database stores the original token in
+  participation and the HMAC in the response tables.
+- Deleting a submission explicitly removes the matching encrypted answers,
+  comments, and scores, updates the response count, and removes participation
+  in one transaction. Evaluator-account deletion performs the same operation
+  for each of the evaluator's submissions before deleting the account.
 - Text answers and comments are redacted for email-like strings in review and
   result responses; free text can still reveal identity by its content.

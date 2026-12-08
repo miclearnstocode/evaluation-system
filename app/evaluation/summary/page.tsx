@@ -18,8 +18,8 @@ type EvaluationSummary = {
   is_central: boolean | number;
   survey_title: string;
   scores: {
-    total_score: number;
-    mean_score: number;
+    total_score: number | null;
+    mean_score: number | null;
     section_count: number;
     section_scores: {
       section_id: number;
@@ -148,13 +148,13 @@ function EvaluationSummaryContent() {
                 <div className="rounded-xl bg-teal-50 p-4">
                   <dt className="text-sm font-medium text-teal-900">Total score</dt>
                   <dd className="mt-1 text-2xl font-bold text-teal-950">
-                    {visibleSummary.scores.total_score.toFixed(2)}
+                    {visibleSummary.scores.total_score?.toFixed(2) ?? "N/A"}
                   </dd>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-4">
                   <dt className="text-sm font-medium text-slate-600">Mean per section</dt>
                   <dd className="mt-1 text-2xl font-bold text-slate-900">
-                    {visibleSummary.scores.mean_score.toFixed(2)}
+                    {visibleSummary.scores.mean_score?.toFixed(2) ?? "N/A"}
                   </dd>
                 </div>
               </dl>

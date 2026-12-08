@@ -4,6 +4,19 @@ import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
 import { TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
 
+const OFFICE_EVALUATOR_ROLE_LABELS = {
+  teaching_faculty: "Teaching Faculty",
+  non_teaching_staff: "Non-Teaching Staff",
+  campus_administrator_satellite_director: "Campus Administrator / Satellite Director",
+  director: "Director",
+  vice_president: "Vice President",
+  student_leader: "Student Leader",
+} as const;
+
+type OfficeEvaluatorRole = keyof typeof OFFICE_EVALUATOR_ROLE_LABELS;
+const officeEvaluatorRoles = Object.keys(OFFICE_EVALUATOR_ROLE_LABELS) as OfficeEvaluatorRole[];
+const defaultOfficeEvaluatorRoles = officeEvaluatorRoles.filter(role => role !== "student_leader");
+
 type CatalogKind = "campuses" | "targets" | "users";
 
 type CatalogRow = {
@@ -17,6 +30,7 @@ type CatalogRow = {
   campus_name?: string | null;
   office_type?: TargetType;
   target_type?: TargetType;
+  evaluator_roles?: OfficeEvaluatorRole[];
   role?: string;
   position_role?: string | null;
   office_unit_code?: string | null;
@@ -95,6 +109,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
   const [targetSearch, setTargetSearch] = useState("");
   const [options, setOptions] = useState<NamedOption[]>([]);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [selectedEvaluatorRoles, setSelectedEvaluatorRoles] = useState<OfficeEvaluatorRole[]>(defaultOfficeEvaluatorRoles);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -134,7 +149,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
     event.preventDefault();
     setError("");
     setSaving(true);
-    let body: Record<string, string | number | boolean | null>;
+    let body: Record<string, string | number | boolean | OfficeEvaluatorRole[] | null>;
     if (kind === "campuses") {
       body = {
         code: form.code ?? "",
@@ -147,7 +162,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
         code: form.code?.trim() ?? "",
         name: form.name ?? "",
         campus_id: form.campus_id ? Number(form.campus_id) : null,
-        ...(form.is_central ? { is_central: form.is_central === "true" } : {}),
+        ...(form.target_type === "office" ? { evaluator_roles: selectedEvaluatorRoles } : {}),
       };
     } else {
       body = {
@@ -162,6 +177,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
     try {
       await apiFetch(path, { method: "POST", body: JSON.stringify(body) });
       setForm({});
+      setSelectedEvaluatorRoles(defaultOfficeEvaluatorRoles);
       await refresh();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "The item could not be saved.");
@@ -270,15 +286,6 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
               campusChoices,
               requiredCampusTarget,
             ),
-            select(
-              "is_central",
-              "Scope (optional)",
-              [
-                { value: "true", label: "Central" },
-                { value: "false", label: "Not central" },
-              ],
-              false,
-            ),
           ]
         : [
             (
@@ -328,7 +335,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
           title={title}
           description={isCampusCatalog
             ? "Manage which campuses are available for evaluator registration and office assignments."
-            : "Manage the six target categories evaluated in each cycle. Campus Administrators and Satellite College Directors must be linked to a campus."}
+            : "Manage evaluation targets and choose eligible evaluator roles for Office targets. Campus Administrators and Satellite College Directors must be linked to a campus."}
           counts={counts}
         />
 
@@ -397,6 +404,9 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                         <>
                           {item.target_type && <p>{TARGET_TYPE_LABELS[item.target_type]}</p>}
                           <p>{item.campus_name ?? (item.is_central ? "Central" : "University-wide")}</p>
+                          {item.evaluator_roles && (
+                            <p>Eligible evaluator roles: {item.evaluator_roles.map(role => OFFICE_EVALUATOR_ROLE_LABELS[role]).join(", ")}</p>
+                          )}
                         </>
                       )}
                     </div>
@@ -422,9 +432,31 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
             </div>
             <div className="space-y-4 p-5">
               {fields}
+              {form.target_type === "office" && (
+                <fieldset className="space-y-2 rounded-xl border border-slate-200 px-3 pb-3">
+                  <legend className="px-1 text-sm font-semibold text-slate-700">Eligible evaluator roles</legend>
+                  <p className="text-xs text-slate-600">Select at least one role.</p>
+                  {officeEvaluatorRoles.map((role) => (
+                    <label key={role} className="flex items-center gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={selectedEvaluatorRoles.includes(role)}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setSelectedEvaluatorRoles(current =>
+                            checked ? [...current, role] : current.filter(value => value !== role),
+                          );
+                        }}
+                        className="size-4 accent-teal-700"
+                      />
+                      {OFFICE_EVALUATOR_ROLE_LABELS[role]}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || (form.target_type === "office" && selectedEvaluatorRoles.length === 0)}
                 className="mt-2 w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {saving ? "Saving…" : addLabel}

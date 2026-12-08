@@ -1,7 +1,8 @@
 import unittest
 from decimal import Decimal
 
-from backend.scoring import calculate_response_scores
+from backend.core import validate_questions
+from backend.scoring import NOT_APPLICABLE, calculate_response_scores
 
 
 class ResponseScoringTests(unittest.TestCase):
@@ -40,6 +41,37 @@ class ResponseScoringTests(unittest.TestCase):
         self.assertEqual(result["mean_score"], Decimal("10.38"))
         self.assertIsNone(result["question_scores"][5])
         self.assertEqual(result["question_scores"][4], Decimal("4.50"))
+
+    def test_not_applicable_is_saved_but_excluded_from_scores(self):
+        sections = [
+            {"id": 1, "title": "Service", "questions": [
+                {"id": 1, "type": "scale", "required": True},
+                {"id": 2, "type": "rating", "required": True},
+            ]},
+            {"id": 2, "title": "Management", "questions": [
+                {"id": 3, "type": "rating", "required": True},
+            ]},
+        ]
+        questions = [question for section in sections for question in section["questions"]]
+        tallies, _, answers = validate_questions(
+            questions, {"1": 4, "2": NOT_APPLICABLE, "3": NOT_APPLICABLE},
+        )
+        self.assertEqual(tallies, [(1, 4)])
+        self.assertEqual(answers, [(1, 4), (2, NOT_APPLICABLE), (3, NOT_APPLICABLE)])
+
+        result = calculate_response_scores(sections, answers)
+        self.assertEqual(result["question_scores"], {1: Decimal("4.00"), 2: None, 3: None})
+        self.assertEqual(result["section_scores"], [{"section_id": 1, "title": "Service", "score": Decimal("4.00")}])
+        self.assertEqual(result["total_score"], Decimal("4.00"))
+        self.assertEqual(result["mean_score"], Decimal("4.00"))
+
+        all_not_applicable = calculate_response_scores(sections, [
+            (1, NOT_APPLICABLE), (2, NOT_APPLICABLE), (3, NOT_APPLICABLE),
+        ])
+        self.assertEqual(all_not_applicable["section_scores"], [])
+        self.assertEqual(all_not_applicable["section_count"], 0)
+        self.assertIsNone(all_not_applicable["total_score"])
+        self.assertIsNone(all_not_applicable["mean_score"])
 
     def test_unanswered_and_empty_sections_contribute_zero_to_mean(self):
         result = calculate_response_scores(

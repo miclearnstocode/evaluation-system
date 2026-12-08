@@ -18,6 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 if __package__:
     from .database import connect as _connect, connection, fetch_all, fetch_one
+    from .scoring import NOT_APPLICABLE
     from .eligibility import (
         _cycle_user_eligible,
         _load_cycle_target,
@@ -28,6 +29,7 @@ if __package__:
     )
 else:
     from database import connect as _connect, connection, fetch_all, fetch_one
+    from scoring import NOT_APPLICABLE
     from eligibility import (
         _cycle_user_eligible,
         _load_cycle_target,
@@ -126,6 +128,9 @@ def validate_questions(
             continue
 
         if question_type in {"scale", "rating"}:
+            if raw_value == NOT_APPLICABLE:
+                individual_answers.append((question_id, raw_value))
+                continue
             if not _is_int(raw_value):
                 raise ApiError("Scale answers must be whole numbers.")
             minimum = int(question.get("scale_min") or 1)
@@ -588,4 +593,14 @@ def _date_value(value: Any, field: str) -> datetime:
         parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
     return parsed
 
-__all__ = ['logging', 'os', 're', 'uuid', 'contextmanager', 'datetime', 'timedelta', 'timezone', 'wraps', 'Path', 'Any', 'Callable', 'Iterator', 'mysql', 'load_dotenv', 'Flask', 'current_app', 'jsonify', 'request', 'session', 'HTTPException', 'check_password_hash', 'generate_password_hash', 'QUESTION_TYPES', 'IDENTIFYING_QUESTION', 'CAPSU_EMAIL', 'ApiError', 'SuppressSubmissionAccessLog', '_utcnow_naive', '_is_int', 'validate_questions', 'rule_matches', 'is_eligible', 'validate_survey_payload', '_connect', 'connection', 'fetch_one', 'fetch_all', '_current_user', 'require_role', 'request_user', '_json_body', '_positive_id', '_bool_value', '_cycle_is_open', '_cycle_is_closed', '_load_rules', '_cycle_user_eligible', '_registration_policy_allows', '_load_cycle_target', '_load_survey', '_insert_survey_content', '_update_survey_content', '_audit', '_insert_default_rules', '_insert_all_cycle_targets', '_date_value']
+OFFICE_EVALUATOR_ROLES = frozenset({
+    "teaching_faculty",
+    "non_teaching_staff",
+    "campus_administrator_satellite_director",
+    "director",
+    "vice_president",
+    "student_leader",
+})
+
+
+__all__ = ['NOT_APPLICABLE', 'OFFICE_EVALUATOR_ROLES', 'logging', 'os', 're', 'uuid', 'contextmanager', 'datetime', 'timedelta', 'timezone', 'wraps', 'Path', 'Any', 'Callable', 'Iterator', 'mysql', 'load_dotenv', 'Flask', 'current_app', 'jsonify', 'request', 'session', 'HTTPException', 'check_password_hash', 'generate_password_hash', 'QUESTION_TYPES', 'IDENTIFYING_QUESTION', 'CAPSU_EMAIL', 'ApiError', 'SuppressSubmissionAccessLog', '_utcnow_naive', '_is_int', 'validate_questions', 'rule_matches', 'is_eligible', 'validate_survey_payload', '_connect', 'connection', 'fetch_one', 'fetch_all', '_current_user', 'require_role', 'request_user', '_json_body', '_positive_id', '_bool_value', '_cycle_is_open', '_cycle_is_closed', '_load_rules', '_cycle_user_eligible', '_registration_policy_allows', '_load_cycle_target', '_load_survey', '_insert_survey_content', '_update_survey_content', '_audit', '_insert_default_rules', '_insert_all_cycle_targets', '_date_value']

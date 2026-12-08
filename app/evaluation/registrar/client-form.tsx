@@ -28,10 +28,99 @@ type Section = {
   questions: Question[];
 };
 
+const MODULES = [
+  {
+    id: "A",
+    title: "Service Performance",
+    screening: "During this evaluation cycle, have you personally interacted with or received assistance or services from the Head of Office being evaluated?",
+  },
+  {
+    id: "B",
+    title: "Leadership Practices",
+    screening: "Have you directly observed the Head of Office leading personnel, conducting meetings, facilitating collaboration, or making decisions involving stakeholders?",
+  },
+  {
+    id: "C",
+    title: "Management and Accountability",
+    screening: "Have you directly participated in or observed the planning, implementation, monitoring, or management of this office’s operations?",
+  },
+  { id: "other", title: "Additional survey sections" },
+  { id: "D", title: "Overall Satisfaction" },
+] as const;
+
+type EvaluationModule = (typeof MODULES)[number] & { sections: Section[] };
+type ScreeningModuleId = Extract<EvaluationModule, { screening: string }>["id"];
+
+const POSITION_LABELS = new Map([
+  ["student_leader", "Student Leader"],
+  ["teaching_faculty", "Teaching Faculty"],
+  ["non_teaching_staff", "Non-Teaching Staff"],
+  ["campus_administrator_satellite_director", "Campus Administrator / Satellite Director"],
+  ["director", "Director"],
+  ["vice_president", "Vice President"],
+]);
+
+function moduleApplicability(moduleId: EvaluationModule["id"] | undefined, positionRole?: string | null) {
+  switch (moduleId) {
+    case "A":
+    case "D":
+      return {
+        label: "Generally applicable",
+        guidance: "Base your answers on firsthand experience with the Head of Office.",
+        style: "border-teal-100 bg-teal-50 text-teal-950",
+      };
+    case "B":
+      return {
+        label: "Direct observation needed",
+        guidance: "Answer the transformational and participative leadership ratings based on practices you directly observed.",
+        style: "border-amber-200 bg-amber-50 text-amber-950",
+      };
+    case "C":
+      return positionRole === "student_leader"
+        ? {
+            label: "Generally limited applicability",
+            guidance: "Student Leaders should answer this module only if they directly participated in or observed the office’s internal operations.",
+            style: "border-slate-200 bg-slate-100 text-slate-800",
+          }
+        : {
+            label: "Direct observation needed",
+            guidance: "Answer this module if you directly participated in or observed the office’s internal operations.",
+            style: "border-amber-200 bg-amber-50 text-amber-950",
+          };
+  }
+}
+
+function isRating(question: Question) {
+  return question.type === "scale" || question.type === "rating";
+}
+
+function requiresAnswer(question: Question) {
+  return question.type !== "text" || question.required;
+}
+
+function groupSections(sections: Section[]): EvaluationModule[] {
+  const modules = MODULES.map(module => ({ ...module, sections: [] as Section[] }));
+  const byId = new Map(modules.map(module => [module.id.toLowerCase(), module]));
+  for (const section of sections) {
+    const title = section.title.trim().toLowerCase();
+    const explicitModule = title.match(/^module\s+([a-d])\b/)?.[1];
+    const moduleId = explicitModule ?? (
+      /overall satisfaction|qualitative feedback|additional comments|^comments$|^feedback$/.test(title) ? "d"
+        : /management|accountability/.test(title) ? "c"
+        : /leadership/.test(title) ? "b"
+        : /service performance|responsiveness|professionalism|communication|quality of service/.test(title) ? "a"
+        : "other"
+    );
+    byId.get(moduleId)?.sections.push(section);
+  }
+  return modules.filter(module => module.sections.length > 0);
+}
+
 type EvaluationFormData = {
   cycle_id: number;
   target_id: number;
   target_name: string;
+  position_role?: string | null;
   office_head_name?: string | null;
   survey_title: string;
   description: string | null;
@@ -40,8 +129,8 @@ type EvaluationFormData = {
 
 type Answer = string | number | boolean | number[];
 type SubmissionResult = {
-  total_score: number;
-  mean_score: number;
+  total_score: number | null;
+  mean_score: number | null;
   section_scores: { section_id: number; title: string; score: number }[];
   question_scores: Record<string, number | null>;
 };
@@ -59,14 +148,16 @@ function validatePlainEnglishText(value: string) {
     : "";
 }
 
+function isScore(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isFinite(value));
+}
+
 function isSubmissionResult(value: unknown): value is SubmissionResult {
   if (typeof value !== "object" || value === null) return false;
   const result = value as Record<string, unknown>;
   if (
-    typeof result.total_score !== "number" ||
-    !Number.isFinite(result.total_score) ||
-    typeof result.mean_score !== "number" ||
-    !Number.isFinite(result.mean_score) ||
+    !isScore(result.total_score) ||
+    !isScore(result.mean_score) ||
     !Array.isArray(result.section_scores) ||
     typeof result.question_scores !== "object" ||
     result.question_scores === null
@@ -117,8 +208,9 @@ export default function EvaluationForm({
   const [form, setForm] = useState<EvaluationFormData | null>(null);
   const [answers, setAnswers] = useState<Record<number, Answer>>({});
   const [rejectedTextPastes, setRejectedTextPastes] = useState<Record<number, boolean>>({});
-  const [sectionIndex, setSectionIndex] = useState(0);
-  const sectionHeading = useRef<HTMLHeadingElement>(null);
+  const [moduleIndex, setModuleIndex] = useState(0);
+  const [screening, setScreening] = useState<Partial<Record<ScreeningModuleId, boolean>>>({});
+  const moduleHeading = useRef<HTMLHeadingElement>(null);
   const [submitted, setSubmitted] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<SubmissionResult | null>(null);
   const [error, setError] = useState(
@@ -126,6 +218,7 @@ export default function EvaluationForm({
   );
   const [loading, setLoading] = useState(Boolean(cycleId && targetId));
   const [submitting, setSubmitting] = useState(false);
+  const [invalidQuestionId, setInvalidQuestionId] = useState<number>();
 
   useEffect(() => {
     if (!cycleId || !targetId) {
@@ -139,7 +232,7 @@ export default function EvaluationForm({
       .then((data) => {
         if (active) {
           setForm(data);
-          setSectionIndex(0);
+          setModuleIndex(0);
         }
       })
       .catch((requestError: Error) => {
@@ -155,6 +248,10 @@ export default function EvaluationForm({
 
   function setAnswer(questionId: number, value: Answer) {
     setAnswers((current) => ({ ...current, [questionId]: value }));
+    if (questionId === invalidQuestionId) {
+      setInvalidQuestionId(undefined);
+      setError("");
+    }
   }
 
   function toggleOption(questionId: number, optionId: number) {
@@ -168,62 +265,87 @@ export default function EvaluationForm({
     );
   }
 
-  const currentSection = form?.sections[sectionIndex];
-  const hasNextSection = Boolean(form && sectionIndex + 1 < form.sections.length);
+  const modules = groupSections(form?.sections ?? []);
+  const currentModule = modules[moduleIndex];
+  const positionLabel = form?.position_role ? POSITION_LABELS.get(form.position_role) : undefined;
+  const applicability = moduleApplicability(currentModule?.id, form?.position_role);
+  const hasNextModule = moduleIndex + 1 < modules.length;
+  function screeningAnswer(module: EvaluationModule) {
+    return "screening" in module ? screening[module.id] : true;
+  }
 
-  function goToSection(index: number, message = "") {
-    setSectionIndex(index);
+  function moduleQuestions(module: EvaluationModule) {
+    return module.sections.flatMap(section => section.questions);
+  }
+
+  function goToModule(index: number, message = "", questionId?: number) {
+    setModuleIndex(index);
+    setInvalidQuestionId(questionId);
     setError(message);
     requestAnimationFrame(() => {
-      sectionHeading.current?.focus({ preventScroll: true });
-      sectionHeading.current?.scrollIntoView({ block: "start" });
+      const heading =
+        (questionId === undefined ? null : document.getElementById(`evaluation-question-${questionId}`)) ??
+        moduleHeading.current;
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start" });
     });
   }
 
-  function hasUnansweredRequiredQuestions(section: Section) {
-    return section.questions.some((question) => question.required && !isAnswered(answers[question.id]));
-  }
+  function moduleError(module: EvaluationModule): { message: string; questionId?: number } | null {
+    const decision = screeningAnswer(module);
+    const questions = moduleQuestions(module);
+    if (decision === undefined) return { message: "Choose Yes or No to continue." };
+    if (decision === false) {
+      return questions.some(question => question.required && !isRating(question))
+        ? { message: "This module has a required question that cannot be skipped. Contact the survey administrator." }
+        : null;
+    }
 
-  function hasInvalidTextAnswer(section: Section) {
-    return section.questions.some((question) => {
+    for (const question of questions) {
       const answer = answers[question.id];
-      return (
-        question.type === "text" &&
-        typeof answer === "string" &&
-        Boolean(validatePlainEnglishText(answer))
-      );
-    });
+      if (requiresAnswer(question) && !isAnswered(answer)) {
+        return {
+          message: isRating(question)
+            ? "Choose a rating or Unable to assess (N/A) for this question."
+            : "Answer this required question to continue.",
+          questionId: question.id,
+        };
+      }
+      if (question.type === "text" && typeof answer === "string" && validatePlainEnglishText(answer)) {
+        return { message: TEXT_VALIDATION_MESSAGE, questionId: question.id };
+      }
+    }
+    return null;
   }
 
   async function advanceOrSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form || submitting) return;
-    const requiredMessage = "Answer all required questions in this section to continue.";
-    if (currentSection && hasInvalidTextAnswer(currentSection)) {
-      setError(TEXT_VALIDATION_MESSAGE);
-      return;
-    }
-    if (currentSection && hasUnansweredRequiredQuestions(currentSection)) {
-      goToSection(sectionIndex, requiredMessage);
-      return;
-    }
-    if (hasNextSection) {
-      goToSection(sectionIndex + 1);
+
+    if (hasNextModule && currentModule) {
+      const issue = moduleError(currentModule);
+      goToModule(issue ? moduleIndex : moduleIndex + 1, issue?.message, issue?.questionId);
       return;
     }
 
-    const incompleteSection = form.sections.findIndex(hasUnansweredRequiredQuestions);
-    if (incompleteSection !== -1) {
-      goToSection(incompleteSection, requiredMessage);
-      return;
+    for (const [index, module] of modules.entries()) {
+      const issue = moduleError(module);
+      if (issue) {
+        goToModule(index, issue.message, issue.questionId);
+        return;
+      }
     }
 
-    const invalidTextSection = form.sections.findIndex(hasInvalidTextAnswer);
-    if (invalidTextSection !== -1) {
-      goToSection(invalidTextSection, TEXT_VALIDATION_MESSAGE);
-      return;
-    }
-
+    const submittedAnswers = Object.fromEntries(
+      modules.flatMap(module => {
+        const questions = moduleQuestions(module);
+        if (screeningAnswer(module) === false) {
+          return questions.filter(isRating).map(question => [question.id, "N/A"]);
+        }
+        return questions.filter(question => isAnswered(answers[question.id]))
+          .map(question => [question.id, answers[question.id]]);
+      }),
+    );
     setError("");
     setSubmitting(true);
     try {
@@ -232,7 +354,7 @@ export default function EvaluationForm({
         body: JSON.stringify({
           cycle_id: form.cycle_id,
           target_id: form.target_id,
-          answers,
+          answers: submittedAnswers,
         }),
       });
       setSubmissionResult(isSubmissionResult(result) ? result : null);
@@ -244,13 +366,14 @@ export default function EvaluationForm({
     }
   }
 
-  const allQuestions = form ? form.sections.flatMap((section) => section.questions) : [];
+  const allQuestions = modules.filter(module => screeningAnswer(module) !== false).flatMap(moduleQuestions);
   const totalQuestions = allQuestions.length;
   const answeredQuestions = allQuestions.filter((question) => isAnswered(answers[question.id])).length;
   const progress = totalQuestions === 0 ? 0 : Math.round((answeredQuestions / totalQuestions) * 100);
 
   function renderQuestion(question: Question) {
     const current = answers[question.id];
+    const required = requiresAnswer(question);
     const textValue = typeof current === "string" ? current : "";
     const textValidationMessage =
       validatePlainEnglishText(textValue) ||
@@ -267,12 +390,16 @@ export default function EvaluationForm({
     return (
       <div key={question.id} className="py-7 first:pt-0 last:pb-0">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <h3 className="min-w-0 wrap-anywhere text-[15px] font-semibold leading-6 text-slate-900">
+          <h4
+            id={`evaluation-question-${question.id}`}
+            tabIndex={-1}
+            className="min-w-0 scroll-mt-24 wrap-anywhere text-[15px] font-semibold leading-6 text-slate-900"
+          >
             {question.question_text}
-            {question.required ? (
+            {required ? (
               <span className="ml-1 text-red-600" aria-label="required">*</span>
             ) : null}
-          </h3>
+          </h4>
           {isAnswered(current) && (
             <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700 ring-1 ring-teal-600/20">
               <CheckIcon className="h-3 w-3" />
@@ -281,7 +408,13 @@ export default function EvaluationForm({
           )}
         </div>
 
-        {(question.type === "scale" || question.type === "rating") && (() => {
+        {invalidQuestionId === question.id && error && (
+          <p id={`evaluation-question-${question.id}-error`} role="alert" className="mb-3 text-sm font-semibold text-red-700">
+            {error}
+          </p>
+        )}
+
+        {isRating(question) && (() => {
           const min = question.scale_min ?? 1;
           const max = question.scale_max ?? 5;
           const values = Array.from({ length: max - min + 1 }, (_, index) => min + index)
@@ -293,9 +426,11 @@ export default function EvaluationForm({
                 className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,2.75rem),1fr))] gap-1.5 sm:gap-2"
                 role="radiogroup"
                 aria-label={question.question_text}
-                aria-describedby={scaleLabelsId}
+                aria-describedby={invalidQuestionId === question.id
+                  ? `${scaleLabelsId} evaluation-question-${question.id}-error`
+                  : scaleLabelsId}
               >
-                {values.map((value) => {
+                {[...values, "N/A"].map((value) => {
                   const isSelected = current === value;
                   return (
                     <label key={value} className="cursor-pointer">
@@ -304,9 +439,10 @@ export default function EvaluationForm({
                         type="radio"
                         name={`question-${question.id}`}
                         value={value}
+                        aria-label={value === "N/A" ? "Unable to assess (N/A)" : undefined}
                         checked={isSelected}
                         onChange={() => setAnswer(question.id, value)}
-                        required={question.required}
+                        required={required}
                       />
                       <span
                         className={`flex h-14 items-center justify-center rounded-xl border text-base font-semibold transition ${FOCUS_RING} ${
@@ -330,6 +466,7 @@ export default function EvaluationForm({
                   <p className="font-semibold">{values[values.length - 1]} — Highest rating</p>
                   {question.max_label && <p>{question.max_label}</p>}
                 </div>
+                <p className="col-span-2">Choose Unable to assess (N/A) when you cannot rate this item. It does not count toward your score.</p>
               </div>
             </div>
           );
@@ -347,7 +484,7 @@ export default function EvaluationForm({
                     value={option.id}
                     checked={isSelected}
                     onChange={() => setAnswer(question.id, option.id)}
-                    required={question.required}
+                    required={required}
                     className="sr-only"
                   />
                   <span
@@ -366,7 +503,7 @@ export default function EvaluationForm({
         )}
 
         {question.type === "multi_choice" && (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5" role="group" aria-label={question.question_text}>
             {question.options.map((option) => {
               const isSelected = selectedOptions.includes(option.id);
               return (
@@ -404,7 +541,7 @@ export default function EvaluationForm({
                     name={`question-${question.id}`}
                     checked={isSelected}
                     onChange={() => setAnswer(question.id, choice.value)}
-                    required={question.required}
+                    required={required}
                   />
                   <span
                     className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-3 sm:min-w-28 sm:px-6 text-sm font-semibold transition ${FOCUS_RING} ${
@@ -462,7 +599,7 @@ export default function EvaluationForm({
                       }));
                     }
                   }}
-                  required={question.required}
+                  required={required}
                   aria-invalid={Boolean(textValidationMessage)}
                   aria-describedby={textValidationId}
                   placeholder="Share additional feedback…"
@@ -543,18 +680,18 @@ export default function EvaluationForm({
                   <div className="rounded-2xl bg-teal-50 p-5 text-center">
                     <p className="text-sm font-medium text-teal-900">Mean score</p>
                     <p className="mt-2 text-3xl font-bold text-teal-950">
-                      {submissionResult.mean_score.toFixed(2)}
+                      {submissionResult.mean_score?.toFixed(2) ?? "N/A"}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-slate-50 p-5 text-center">
                     <p className="text-sm font-medium text-slate-700">Total score</p>
                     <p className="mt-2 text-3xl font-bold text-slate-900">
-                      {submissionResult.total_score.toFixed(2)}
+                      {submissionResult.total_score?.toFixed(2) ?? "N/A"}
                     </p>
                   </div>
                 </div>
 
-                {form.sections.map((section) => {
+                {modules.filter(module => screeningAnswer(module) !== false).flatMap(module => module.sections).map((section) => {
                   const sectionScore = submissionResult.section_scores.find(
                     (score) => score.section_id === section.id,
                   );
@@ -563,7 +700,7 @@ export default function EvaluationForm({
                       <header className="flex items-center justify-between gap-4 bg-slate-50 px-5 py-3">
                         <h2 className="font-semibold text-[#1F3A5F]">{section.title}</h2>
                         <span className="text-sm font-semibold text-slate-700">
-                          Section score: {sectionScore?.score.toFixed(2) ?? "0.00"}
+                          Section score: {sectionScore?.score.toFixed(2) ?? "N/A"}
                         </span>
                       </header>
                       <ul className="divide-y divide-slate-100 px-5">
@@ -572,9 +709,11 @@ export default function EvaluationForm({
                           const scoreLabel =
                             question.type === "text"
                               ? "Not scored"
-                              : typeof score === "number"
-                                ? `${score.toFixed(2)} points`
-                                : "Not answered";
+                              : answers[question.id] === "N/A"
+                                ? "N/A"
+                                : typeof score === "number"
+                                  ? `${score.toFixed(2)} points`
+                                  : "Not answered";
                           return (
                             <li key={question.id} className="flex items-start justify-between gap-4 py-3 text-sm">
                               <span className="text-slate-700">{question.question_text}</span>
@@ -685,28 +824,75 @@ export default function EvaluationForm({
             </div>
 
             <form onSubmit={advanceOrSubmit} noValidate className="space-y-6">
-              {currentSection && (
-                <section key={currentSection.id} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm" aria-labelledby="current-section-title">
-                  <header className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-4 sm:px-8">
-                    <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-[#1F3A5F] to-[#0F9D8A] text-sm font-bold text-white shadow-sm">
-                      {sectionIndex + 1}
-                    </span>
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                        Section {sectionIndex + 1} of {form.sections.length}
-                      </p>
-                      <h2 id="current-section-title" ref={sectionHeading} tabIndex={-1} className="scroll-mt-24 text-lg font-semibold leading-6 text-[#1F3A5F]">
-                        {currentSection.title}
-                      </h2>
-                    </div>
+              {currentModule && (
+                <section key={currentModule.id} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm" aria-labelledby="current-module-title">
+                  <header className="border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-8">
+                    <p className="text-xs font-semibold text-slate-600">
+                      Step {moduleIndex + 1} of {modules.length}
+                    </p>
+                    <h2 id="current-module-title" ref={moduleHeading} tabIndex={-1} className="mt-1 scroll-mt-24 text-xl font-semibold text-[#1F3A5F]">
+                      {currentModule.id !== "other" && `Module ${currentModule.id} — `}
+                      {currentModule.title}
+                    </h2>
+                    {applicability && (
+                      <div className={`mt-3 rounded-xl border px-3 py-2.5 text-sm ${applicability.style}`}>
+                        <p className="font-semibold">
+                          {applicability.label}
+                          {positionLabel && <span className="font-normal"> · {positionLabel}</span>}
+                        </p>
+                        <p id="module-applicability" className="mt-1 text-sm leading-5">{applicability.guidance}</p>
+                      </div>
+                    )}
                   </header>
-                  <div className="divide-y divide-slate-100 px-4 py-5 sm:px-8 sm:py-7">
-                    {currentSection.questions.map(renderQuestion)}
-                  </div>
+
+                  {"screening" in currentModule && (
+                    <fieldset aria-describedby="module-applicability" className="border-b border-teal-100 bg-teal-50/60 px-4 pb-4 sm:px-8">
+                      <legend className="float-start w-full pt-4 text-sm font-semibold text-teal-950">
+                        {currentModule.screening}
+                      </legend>
+                      <div className="clear-both flex flex-wrap gap-3 pt-3">
+                        {[{ value: true, label: "Yes" }, { value: false, label: "No" }].map(choice => (
+                          <label key={choice.label} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2 text-sm font-semibold text-teal-950">
+                            <input
+                              type="radio"
+                              name={`screening-${currentModule.id}`}
+                              checked={screening[currentModule.id] === choice.value}
+                              onChange={() => {
+                                setScreening(previous => ({ ...previous, [currentModule.id]: choice.value }));
+                                setInvalidQuestionId(undefined);
+                                setError("");
+                              }}
+                              disabled={submitting}
+                              className="size-4 accent-teal-700"
+                            />
+                            {choice.label}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+
+                  {screeningAnswer(currentModule) === false && (
+                    <p role="status" className="px-4 py-5 text-sm text-slate-600 sm:px-8">This module will be skipped.</p>
+                  )}
+                  {screeningAnswer(currentModule) === true && (
+                    <div className="divide-y divide-slate-200">
+                      {currentModule.sections.map(section => (
+                        <section key={section.id} className="px-4 py-5 sm:px-8 sm:py-7" aria-labelledby={`evaluation-section-${section.id}`}>
+                          <h3 id={`evaluation-section-${section.id}`} className="mb-5 text-base font-semibold text-[#1F3A5F]">
+                            {section.title}
+                          </h3>
+                          <div className="divide-y divide-slate-100">
+                            {section.questions.map(renderQuestion)}
+                          </div>
+                        </section>
+                      ))}
+                    </div>
+                  )}
                 </section>
               )}
 
-              {error && (
+              {error && invalidQuestionId === undefined && (
                 <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true">
                     <circle cx="12" cy="12" r="10" />
@@ -717,15 +903,15 @@ export default function EvaluationForm({
                 </div>
               )}
 
-              <nav aria-label="Evaluation sections" className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:px-8">
+              <nav aria-label="Evaluation modules" className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:px-8">
                 <div className="grid gap-3 sm:flex sm:items-center sm:justify-between">
                   <button
                     type="button"
-                    disabled={sectionIndex === 0 || submitting}
-                    onClick={() => goToSection(sectionIndex - 1)}
+                    disabled={moduleIndex === 0 || submitting}
+                    onClick={() => goToModule(moduleIndex - 1)}
                     className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-teal-600 hover:text-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Previous section
+                    Previous module
                   </button>
                   <button
                     type="submit"
@@ -742,7 +928,7 @@ export default function EvaluationForm({
                       </>
                     ) : (
                       <>
-                        {hasNextSection ? "Next section" : "Submit evaluation"}
+                        {hasNextModule ? "Next module" : "Submit evaluation"}
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 transition group-hover:translate-x-0.5" aria-hidden="true">
                           <line x1="5" y1="12" x2="19" y2="12" />
                           <polyline points="12 5 19 12 12 19" />

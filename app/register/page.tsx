@@ -37,6 +37,7 @@ const facultyOfficeOrder: Record<TargetType, number> = {
   director: 3,
   rde_director: 4,
   rde_center_director: 5,
+  office: 6,
 };
 
 const bacOnlyRoles = new Set(["campus_administrator_satellite_director", "director"]);

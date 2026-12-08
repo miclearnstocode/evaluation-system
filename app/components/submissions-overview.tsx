@@ -26,7 +26,7 @@ type EvaluatorData = {
 type SectionMean = { section_id: number; title: string; mean_score: number | null };
 type SubmissionData = {
   items: EvaluatorData[];
-  office_mean: number | null;
+  office_mean?: number | null;
   section_means?: SectionMean[];
 };
 type RosterEntry = { evaluator: EvaluatorData; id: number; name: string; marker: string };
@@ -299,8 +299,10 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
       .then((data) => {
         if (active) {
           setEvaluators([...data.items].sort((a, b) => Number(b.submitted) - Number(a.submitted)));
-          setOfficeMean(data.office_mean);
-          setSectionMeans(data.section_means ?? []);
+          if (isSuperAdmin) {
+            setOfficeMean(data.office_mean ?? null);
+            setSectionMeans(data.section_means ?? []);
+          }
         }
       })
       .catch((requestError: Error) => { if (active) setError(requestError.message); })
@@ -363,7 +365,7 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
         title={isSuperAdmin ? "Submission Review" : "Review Submissions"}
         description={isSuperAdmin
           ? "Review submission status and area mean scores by office."
-          : "Review office submission totals and mean scores by evaluation cycle."}
+          : "Select a cycle and office to enable or disable evaluator responses."}
       >
         <label className="block w-full min-w-0 rounded-2xl border border-white/25 bg-white/10 p-4 text-sm font-semibold text-teal-50 sm:max-w-xs">
           Evaluation cycle
@@ -456,22 +458,26 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
             <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">Submission data is unavailable.</p>
           ) : (
             <div>
-              <dl aria-label="Office submission summary" className="grid gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-3 sm:px-6">
-                <div className="rounded-xl border border-teal-100 bg-teal-50 px-4 py-3">
-                  <dt className="text-xs font-semibold text-teal-900">Office mean score</dt>
-                  <dd className="mt-1 text-2xl font-bold text-teal-950 tabular-nums">{scoreLabel(officeMean)}</dd>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                  <dt className="text-xs font-semibold text-slate-600">Submitted</dt>
-                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{submittedCount}</dd>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                  <dt className="text-xs font-semibold text-slate-600">Pending</dt>
-                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{pendingCount}</dd>
-                </div>
-              </dl>
+              {isSuperAdmin && (
+                <>
+                  <dl aria-label="Office submission summary" className="grid gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-3 sm:px-6">
+                    <div className="rounded-xl border border-teal-100 bg-teal-50 px-4 py-3">
+                      <dt className="text-xs font-semibold text-teal-900">Office mean score</dt>
+                      <dd className="mt-1 text-2xl font-bold text-teal-950 tabular-nums">{scoreLabel(officeMean)}</dd>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                      <dt className="text-xs font-semibold text-slate-600">Submitted</dt>
+                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{submittedCount}</dd>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                      <dt className="text-xs font-semibold text-slate-600">Pending</dt>
+                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{pendingCount}</dd>
+                    </div>
+                  </dl>
 
-              <AreaMeanScores sections={sectionMeans} officeMean={officeMean} />
+                  <AreaMeanScores sections={sectionMeans} officeMean={officeMean} />
+                </>
+              )}
 
               {visibleRoster.length === 0 ? (
                 <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">

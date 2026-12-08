@@ -1,4 +1,3 @@
-import json
 import unittest
 from contextlib import contextmanager
 from datetime import datetime
@@ -6,6 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from backend.app import create_app
+from backend.response_crypto import response_link, seal, unseal
 
 
 class SubmissionCursor:
@@ -142,26 +142,31 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
             for query, parameters in queries
             if "INSERT INTO evaluator_response_scores" in query
         )
-        self.assertEqual(score_insert[4:7], (Decimal("13.50"), Decimal("6.75"), 2))
-        saved_sections = json.loads(score_insert[7])
-        self.assertEqual([section["score"] for section in saved_sections], [10.5, 3.0])
+        self.assertEqual(len(score_insert), 5)
+        with app.app_context():
+            saved_scores = unseal("scores", score_insert[4])
+        self.assertEqual(saved_scores["total_score"], 13.5)
+        self.assertEqual(saved_scores["mean_score"], 6.75)
+        self.assertEqual(saved_scores["section_count"], 2)
+        self.assertEqual([section["score"] for section in saved_scores["section_scores"]], [10.5, 3.0])
 
         answer_insert = next(
             parameters
             for query, parameters in connection.db_cursor.batch_executed
             if "INSERT INTO evaluator_answers" in query
         )
-        self.assertEqual([answer[7] for answer in answer_insert], [
-            Decimal("8.00"),
-            Decimal("2.50"),
-            Decimal("3.00"),
-        ])
+        self.assertTrue(all(len(answer) == 6 for answer in answer_insert))
+        with app.app_context():
+            self.assertEqual([unseal("answer", answer[5])["score"] for answer in answer_insert], [8.0, 2.5, 3.0])
         participation_token = next(
             parameters[0]
             for query, parameters in queries
             if "INSERT INTO participation" in query
         )
-        self.assertEqual(score_insert[1], participation_token)
+        self.assertNotEqual(score_insert[1], participation_token)
+        with app.app_context():
+            self.assertEqual(score_insert[1], response_link(participation_token))
+        self.assertTrue(all(answer[0] == score_insert[1] for answer in answer_insert))
         self.assertTrue(
             any("INSERT IGNORE INTO cycle_targets" in query for query, _ in queries)
         )
@@ -267,7 +272,7 @@ class EvaluationTargetAccessTests(unittest.TestCase):
             "description": None,
             "sections": [],
         }
-        with patch("backend.core._current_user", return_value=self.user), patch(
+        with patch("backend.core._current_user", return_value={**self.user, "position_role": "student_leader"}), patch(
             "backend.routes.evaluator.connection", self.fake_connection
         ), patch(
             "backend.routes.evaluator.fetch_one", side_effect=[cycle, {"membership": 1}, None]
@@ -285,6 +290,7 @@ class EvaluationTargetAccessTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["target_name"], "Office Alpha")
+        self.assertEqual(response.get_json()["position_role"], "student_leader")
         membership_query = next(
             call.args[1]
             for call in fetch_one.call_args_list
@@ -391,6 +397,10 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
         self.connection = SubmissionConnection()
         self.user = {"id": 7, "role": "evaluator"}
 
+    def _encrypt(self, field, value):
+        with self.app.app_context():
+            return seal(field, value)
+
     @contextmanager
     def fake_connection(self, *args):
         yield self.connection
@@ -405,7 +415,7 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
         answers = [
             {
                 "question_id": 1,
-                "answer_value": b"4",
+                "answer_payload": self._encrypt("answer", {"value": 4, "score": None}),
                 "question": "Rate the service",
                 "question_type": "scale",
                 "section_id": 10,
@@ -413,7 +423,7 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
             },
             {
                 "question_id": 2,
-                "answer_value": b"21",
+                "answer_payload": self._encrypt("answer", {"value": 21, "score": None}),
                 "question": "Choose one",
                 "question_type": "single_choice",
                 "section_id": 10,
@@ -421,7 +431,7 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
             },
             {
                 "question_id": 3,
-                "answer_value": b"[31, 32]",
+                "answer_payload": self._encrypt("answer", {"value": [31, 32], "score": None}),
                 "question": "Choose all that apply",
                 "question_type": "multi_choice",
                 "section_id": 10,
@@ -429,7 +439,7 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
             },
             {
                 "question_id": 4,
-                "answer_value": b"false",
+                "answer_payload": self._encrypt("answer", {"value": False, "score": None}),
                 "question": "Would you recommend this office?",
                 "question_type": "yes_no",
                 "section_id": 20,
@@ -452,15 +462,15 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
                     "survey_title": "Service survey",
                 },
                 {
-                    "total_score": Decimal("12.50"),
-                    "mean_score": Decimal("6.25"),
-                    "section_count": 2,
-                    "section_scores": json.dumps(
-                        [
+                    "score_payload": self._encrypt("scores", {
+                        "total_score": 12.5,
+                        "mean_score": 6.25,
+                        "section_count": 2,
+                        "section_scores": [
                             {"section_id": 10, "title": "Service", "score": 8.5},
                             {"section_id": 20, "title": "Support", "score": 4},
-                        ]
-                    ).encode(),
+                        ],
+                    }),
                 },
             ],
         ) as fetch_one, patch(
@@ -526,9 +536,11 @@ class EvaluationSubmissionReviewTests(unittest.TestCase):
             (self.user["id"], 3, 9),
         )
         self.assertIn("evaluator_response_scores", fetch_one.call_args_list[1].args[1])
+        with self.app.app_context():
+            expected_link = response_link("own-submission")
         self.assertEqual(
             fetch_one.call_args_list[1].args[2],
-            ("own-submission", 3, 9),
+            (expected_link, 3, 9),
         )
 
     def test_evaluator_cannot_view_another_users_submission(self):

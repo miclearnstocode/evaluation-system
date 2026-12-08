@@ -10,11 +10,13 @@ if __package__ in (None, ""):
 
 if __package__:
     from .core import *
+    from .response_crypto import response_key
     from .routes.admin import bp as admin_bp
     from .routes.auth import bp as auth_bp
     from .routes.evaluator import bp as evaluator_bp
 else:
     from core import *
+    from response_crypto import response_key
     from routes.admin import bp as admin_bp
     from routes.auth import bp as auth_bp
     from routes.evaluator import bp as evaluator_bp
@@ -24,6 +26,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_mapping(
         SECRET_KEY=os.getenv("SECRET_KEY"),
+        SUBMISSION_DATA_KEY=os.getenv("SUBMISSION_DATA_KEY"),
         FRONTEND_ORIGINS=[
             item.strip()
             for item in os.getenv(
@@ -45,6 +48,15 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             "Set SECRET_KEY in backend/.env, or backend/.env.production with APP_ENV=production, "
             "before starting the API."
         )
+    if app.testing and (not test_config or "SUBMISSION_DATA_KEY" not in test_config):
+        app.config["RESPONSE_KEY_BYTES"] = bytes(32)
+    else:
+        configured_key = app.config["SUBMISSION_DATA_KEY"]
+        if not configured_key:
+            raise RuntimeError("Set SUBMISSION_DATA_KEY in the backend environment before starting the API.")
+        if configured_key == app.config["SECRET_KEY"]:
+            raise RuntimeError("Use a separate key for SUBMISSION_DATA_KEY.")
+        app.config["RESPONSE_KEY_BYTES"] = response_key(configured_key)
     if app.config["MIN_RESULT_COUNT"] < 2:
         raise RuntimeError("MIN_RESULT_COUNT must be at least 2.")
     app.config.update(

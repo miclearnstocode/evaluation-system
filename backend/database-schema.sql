@@ -61,6 +61,21 @@ CREATE TABLE rde_center_directors (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE offices (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(50) NOT NULL UNIQUE,
+  title VARCHAR(255) NOT NULL,
+  evaluator_roles SET(
+    'teaching_faculty',
+    'non_teaching_staff',
+    'campus_administrator_satellite_director',
+    'director',
+    'vice_president',
+    'student_leader'
+  ) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE targets (
   id INT AUTO_INCREMENT PRIMARY KEY,
   target_type ENUM(
@@ -69,7 +84,8 @@ CREATE TABLE targets (
     'satellite_college_director',
     'director',
     'rde_director',
-    'rde_center_director'
+    'rde_center_director',
+    'office'
   ) NOT NULL,
   vice_president_id INT NULL,
   campus_administrator_id INT NULL,
@@ -77,6 +93,7 @@ CREATE TABLE targets (
   director_id INT NULL,
   rde_director_id INT NULL,
   rde_center_director_id INT NULL,
+  office_id INT NULL,
   target_ref_id INT GENERATED ALWAYS AS (
     COALESCE(
       vice_president_id,
@@ -84,7 +101,8 @@ CREATE TABLE targets (
       satellite_college_director_id,
       director_id,
       rde_director_id,
-      rde_center_director_id
+      rde_center_director_id,
+      office_id
     )
   ) STORED,
   campus_id INT NULL,
@@ -105,6 +123,8 @@ CREATE TABLE targets (
     FOREIGN KEY (rde_director_id) REFERENCES rde_directors(id) ON DELETE CASCADE,
   CONSTRAINT fk_targets_rde_center_director
     FOREIGN KEY (rde_center_director_id) REFERENCES rde_center_directors(id) ON DELETE CASCADE,
+  CONSTRAINT fk_targets_office
+    FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE,
   CONSTRAINT fk_targets_campus
     FOREIGN KEY (campus_id) REFERENCES campuses(id) ON DELETE SET NULL,
   CONSTRAINT ck_targets_exactly_one_reference CHECK (
@@ -113,7 +133,8 @@ CREATE TABLE targets (
     (satellite_college_director_id IS NOT NULL) +
     (director_id IS NOT NULL) +
     (rde_director_id IS NOT NULL) +
-    (rde_center_director_id IS NOT NULL) = 1
+    (rde_center_director_id IS NOT NULL) +
+    (office_id IS NOT NULL) = 1
   ),
   CONSTRAINT ck_targets_type_reference CHECK (
     (target_type = 'vice_president' AND vice_president_id IS NOT NULL) OR
@@ -121,7 +142,8 @@ CREATE TABLE targets (
     (target_type = 'satellite_college_director' AND satellite_college_director_id IS NOT NULL) OR
     (target_type = 'director' AND director_id IS NOT NULL) OR
     (target_type = 'rde_director' AND rde_director_id IS NOT NULL) OR
-    (target_type = 'rde_center_director' AND rde_center_director_id IS NOT NULL)
+    (target_type = 'rde_center_director' AND rde_center_director_id IS NOT NULL) OR
+    (target_type = 'office' AND office_id IS NOT NULL)
   )
 );
 
@@ -229,7 +251,8 @@ CREATE TABLE eval_cycles (
     'satellite_college_director',
     'director',
     'rde_director',
-    'rde_center_director'
+    'rde_center_director',
+    'office'
   ) NOT NULL DEFAULT 'all',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_eval_cycles_survey
@@ -276,63 +299,38 @@ CREATE TABLE participation (
 
 CREATE TABLE evaluator_answers (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  submission_token CHAR(36) NOT NULL,
+  submission_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   response_id CHAR(36) NOT NULL,
   cycle_id INT NOT NULL,
   target_id INT NOT NULL,
   question_id INT NOT NULL,
-  selected_option_id INT NULL,
-  answer_value JSON NOT NULL,
-  score DECIMAL(12,2) NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  answer_payload MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   KEY idx_answers_response (response_id),
   KEY idx_answers_result (cycle_id, target_id, question_id),
   KEY idx_answers_submission (submission_token),
-  CONSTRAINT fk_answers_participation
-    FOREIGN KEY (submission_token) REFERENCES participation(submission_token) ON DELETE CASCADE,
   CONSTRAINT fk_answers_cycle
     FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
   CONSTRAINT fk_answers_target
     FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
   CONSTRAINT fk_answers_question
-    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE,
-  CONSTRAINT fk_answers_option
-    FOREIGN KEY (selected_option_id) REFERENCES question_options(id) ON DELETE SET NULL
+    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 );
 
 CREATE TABLE comments (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  submission_token CHAR(36) NOT NULL,
+  submission_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   cycle_id INT NOT NULL,
   target_id INT NOT NULL,
   question_id INT NOT NULL,
-  comment_text TEXT NOT NULL,
+  comment_text MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   status ENUM('pending', 'approved', 'hidden') NOT NULL DEFAULT 'pending',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_comments_target_status (cycle_id, target_id, status),
   KEY idx_comments_submission (submission_token),
-  CONSTRAINT fk_comments_participation
-    FOREIGN KEY (submission_token) REFERENCES participation(submission_token) ON DELETE CASCADE,
   CONSTRAINT fk_comments_cycle
     FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
   CONSTRAINT fk_comments_target
     FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
   CONSTRAINT fk_comments_question
-    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
-);
-
-CREATE TABLE answer_tallies (
-  cycle_id INT NOT NULL,
-  target_id INT NOT NULL,
-  question_id INT NOT NULL,
-  option_key VARCHAR(50) NOT NULL,
-  cnt INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (cycle_id, target_id, question_id, option_key),
-  CONSTRAINT fk_answer_tallies_cycle
-    FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
-  CONSTRAINT fk_answer_tallies_target
-    FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
-  CONSTRAINT fk_answer_tallies_question
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 );
 
@@ -350,16 +348,11 @@ CREATE TABLE response_counts (
 CREATE TABLE evaluator_response_scores (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   response_id CHAR(36) NOT NULL UNIQUE,
-  score_link_token CHAR(36) NOT NULL UNIQUE,
+  score_link_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
   cycle_id INT NOT NULL,
   target_id INT NOT NULL,
-  total_score DECIMAL(12,2) NOT NULL,
-  mean_score DECIMAL(12,2) NOT NULL,
-  section_count INT NOT NULL,
-  section_scores JSON NOT NULL,
+  score_payload MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   KEY idx_scores_target (cycle_id, target_id),
-  CONSTRAINT fk_scores_participation
-    FOREIGN KEY (score_link_token) REFERENCES participation(submission_token) ON DELETE CASCADE,
   CONSTRAINT fk_scores_cycle
     FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
   CONSTRAINT fk_scores_target
@@ -421,4 +414,9 @@ UNION ALL
 SELECT t.id, t.target_type, t.target_ref_id, t.campus_id, t.is_central, t.active, rcd.code, rcd.title
 FROM targets t
 JOIN rde_center_directors rcd
-  ON t.target_type = 'rde_center_director' AND t.rde_center_director_id = rcd.id;
+  ON t.target_type = 'rde_center_director' AND t.rde_center_director_id = rcd.id
+UNION ALL
+SELECT t.id, t.target_type, t.target_ref_id, t.campus_id, t.is_central, t.active, o.code, o.title
+FROM targets t
+JOIN offices o
+  ON t.target_type = 'office' AND t.office_id = o.id;

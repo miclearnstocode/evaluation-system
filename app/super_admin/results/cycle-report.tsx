@@ -3,9 +3,17 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../lib/api";
+import { TARGET_TYPE_LABELS, type TargetType } from "../../lib/targets";
 
-type ResponseScore = { role: string; total: number | null; mean: number | null };
-type Office = { id: number; name: string; campus: string | null; responses: ResponseScore[] };
+type ResponseScore = { role: string; included: boolean; total: number | null; mean: number | null };
+type Office = {
+  id: number;
+  name: string;
+  code: string;
+  target_type: TargetType;
+  campus: string | null;
+  responses: ResponseScore[];
+};
 type Report = {
   cycle: string;
   evaluator_count: number;
@@ -40,7 +48,7 @@ function EvaluatorScores({ responses }: { responses: ResponseScore[] }) {
                 <tr key={index}>
                   <td className="p-2">{index + 1}</td>
                   <td className="p-2 capitalize">{roleLabel(response.role)}</td>
-                  <td className="p-2 text-right tabular-nums">{response.total?.toFixed(2) ?? "Unavailable"}</td>
+                  <td className="p-2 text-right tabular-nums">{response.included ? response.total?.toFixed(2) ?? "N/A" : "Excluded"}</td>
                 </tr>
               ))}
             </tbody>
@@ -102,7 +110,11 @@ export default function CycleReport({ cycleId }: { cycleId: string }) {
     return { offices, roles: [...roles].sort(), submissions, maximum };
   }, [report]);
 
-  const visibleOffices = offices.filter(office => officeLabel(office).toLowerCase().includes(query.trim().toLowerCase()));
+  const officeQuery = query.trim().toLowerCase();
+  const visibleOffices = offices.filter(office =>
+    [officeLabel(office), office.code, TARGET_TYPE_LABELS[office.target_type]]
+      .some(value => value?.toLowerCase().includes(officeQuery)),
+  );
   const bars = visibleOffices.map(office => ({
     office,
     value: metric === "score" ? office.mean : office.responses.length,
@@ -152,7 +164,7 @@ export default function CycleReport({ cycleId }: { cycleId: string }) {
 
           <div className="flex flex-wrap items-end justify-between gap-3">
             <label className="block w-full max-w-sm text-sm font-semibold text-slate-700">
-              Find an office or campus
+              Find by office, code, or campus
               <input type="search" value={query} onChange={event => setQuery(event.target.value)}
                 className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:border-teal-600 focus:outline-2 focus:outline-teal-600"
               />
@@ -233,7 +245,9 @@ export default function CycleReport({ cycleId }: { cycleId: string }) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h4 className="font-semibold text-slate-900">{office.name}</h4>
-                      {office.campus && <p className="mt-0.5 text-sm text-slate-600">{office.campus}</p>}
+                      <p className="mt-0.5 text-sm text-slate-600">
+                        {[TARGET_TYPE_LABELS[office.target_type], office.code, office.campus].filter(Boolean).join(" · ")}
+                      </p>
                     </div>
                     <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
                       <div><dt className="text-slate-600">Submissions</dt><dd className="font-semibold tabular-nums">{office.responses.length}</dd></div>

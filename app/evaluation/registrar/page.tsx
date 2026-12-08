@@ -6,12 +6,9 @@ import EvaluationForm from "./client-form";
 
 function EvaluationPageContent() {
   const searchParams = useSearchParams();
-  return (
-    <EvaluationForm
-      cycleId={searchParams.get("cycleId") ?? ""}
-      targetId={searchParams.get("targetId") ?? ""}
-    />
-  );
+  const cycleId = searchParams.get("cycleId") ?? "";
+  const targetId = searchParams.get("targetId") ?? "";
+  return <EvaluationForm key={`${cycleId}:${targetId}`} cycleId={cycleId} targetId={targetId} />;
 }
 
 export default function RegistrarEvaluationPage() {

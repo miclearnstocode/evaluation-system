@@ -11,7 +11,7 @@ For a visual relationship diagram and explanations of every table, view, and sto
 
 `database-schema.sql` is a fresh-install schema, not an in-place migration. Do not import it over a database containing existing tables or data. Back up the existing database and plan a data migration before switching an existing installation.
 
-For an existing installation, apply `migrations/20261123_remove_cycle_survey_snapshots.sql` and `migrations/20261207_add_evaluator_response_toggle.sql`. The latter adds a response inclusion flag, defaulting existing submissions to enabled. Evaluator forms and results read the current active survey sections and questions.
+For an existing installation, apply `migrations/20261123_remove_cycle_survey_snapshots.sql` and `migrations/20261207_add_evaluator_response_toggle.sql`. The latter adds a response inclusion flag, defaulting existing submissions to enabled. Evaluator forms and results read the current active survey sections and questions. For Office targets on an existing installation, apply `migrations/20261208_add_office_targets.sql` followed by `migrations/20261208_add_student_leader_office_role.sql`. If Office targets are already installed, apply any pending Office migrations. Apply `migrations/20261208_include_offices_in_current_cycles.sql` to add existing active Office targets to draft and current open cycles.
 
 ## Install and run
 
@@ -77,7 +77,13 @@ Management endpoints require the `admin` role. The `super_admin` role can access
 
 ## Production privacy and database permissions
 
-The participation ledger stores the evaluator account and a random submission token. Answers, comments, and score summaries refer to that token so they can be reviewed and retracted, but contain no user ID or email. The answer review endpoint queries answer/comment rows by token without joining `participation` or `users`; it redacts email addresses from free text and never returns the token with answer content. Only super admins can access evaluator-level mean scores and the office standing evaluator breakdown. The delete endpoint retracts aggregate counts and deletes the participation row, which cascades to its linked answer, comment, and score rows. The account deletion path performs the same retraction for each of the evaluator's submissions.
+The backend encrypts answer values, selected choices, individual and section scores, and comment bodies with AES-256-GCM before writing them to MySQL. The participation ledger stores the evaluator account and a random submission token. Response tables store a keyed HMAC of that token. Results reconstruct choice distributions in the application. Participation, response counts, cycle and target IDs, and moderation status remain queryable metadata. Authorized API routes still decrypt content for evaluator history, super-admin results, and comment moderation.
+
+### Deployment
+
+1. Generate a random key with `python -c "from secrets import token_urlsafe; print(token_urlsafe(32))"`. Set the result as `SUBMISSION_DATA_KEY` in the backend environment. Use the same key on all API instances serving the same database, and store a secure copy separately from database backups. Flask's `SECRET_KEY` remains dedicated to sessions.
+2. For a new database, import the updated `database-schema.sql`. For an existing database, take the API and any other response writers offline, back up the database, apply any pending schema migrations, then run `python -m backend.migrate_response_encryption` from the repo root with the API's database and key settings. For production, set `APP_ENV=production` for this command as well.
+3. Start the updated API after the migration succeeds. Verify evaluator history, super-admin results, and comment moderation before reopening writes. Secure pre-migration backups, database logs, replicas and snapshots according to their plaintext contents. Keep the response key stable. Replacing or losing it makes existing ciphertext unreadable and breaks response lookups.
 
 The admin database account needs the permissions required by admin endpoints, including participation-token listing/deletion and answer/comment review. Restrict direct database access because the token can link a submission back to a participation row. The submit account needs setup-table reads and write access for `cycle_targets`, participation, answers, scores, tallies, counts, and comments. Evaluator targets are loaded from each user's `member` rows in `user_office_assignments`, with display details from `target_catalog`; when an evaluation is submitted, its target is linked to that cycle so administrative reporting includes it. Configure these separately with `ADMIN_DB_*` and `SUBMIT_DB_*`.
 

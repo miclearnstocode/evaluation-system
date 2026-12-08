@@ -5,6 +5,7 @@ export const TARGET_TYPE_LABELS = {
   director: "Director",
   rde_director: "RDE Director",
   rde_center_director: "RDE Center Director",
+  office: "Office",
 } as const;
 
 export type TargetType = keyof typeof TARGET_TYPE_LABELS;

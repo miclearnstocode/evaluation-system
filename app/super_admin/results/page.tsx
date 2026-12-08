@@ -23,8 +23,8 @@ type IndividualAnswer = {
 };
 type IndividualResponse = {
   answers: IndividualAnswer[];
-  total_score?: number;
-  mean_score?: number;
+  total_score?: number | null;
+  mean_score?: number | null;
   section_scores?: { section_id: number; title: string; score: number }[];
 };
 type Results = {
@@ -280,7 +280,7 @@ export default function SuperAdminResultsPage() {
                     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 font-semibold text-[#1F3A5F] hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
                       <span>Anonymous response {index + 1}</span>
                       <span className="flex items-center gap-3 text-sm">
-                        {response.mean_score !== undefined && <span className="text-teal-800">Mean {response.mean_score.toFixed(2)}</span>}
+                        {response.mean_score !== undefined && <span className="text-teal-800">Mean {response.mean_score?.toFixed(2) ?? "N/A"}</span>}
                         <span aria-hidden="true" className="transition-transform group-open:rotate-180">⌄</span>
                       </span>
                     </summary>
@@ -288,9 +288,9 @@ export default function SuperAdminResultsPage() {
                       {response.total_score !== undefined && (
                         <div className="mt-3 rounded-lg bg-teal-50 p-4 text-sm text-teal-950">
                           <p className="font-semibold">
-                            Total: {response.total_score.toFixed(2)} points
+                            Total: {response.total_score === null ? "N/A" : `${response.total_score.toFixed(2)} points`}
                             <span className="mx-2 text-teal-700">·</span>
-                            Mean per section: {response.mean_score?.toFixed(2) ?? "0.00"}
+                            Mean per section: {response.mean_score?.toFixed(2) ?? "N/A"}
                           </p>
                           {!!response.section_scores?.length && (
                             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-teal-900">

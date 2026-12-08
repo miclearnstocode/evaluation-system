@@ -1,23 +1,31 @@
-import json
-
 from flask import Blueprint
 
 if __package__ and "." in __package__:
     from ..core import *
+    from ..response_crypto import response_link, seal, unseal
     from ..scoring import calculate_response_scores
 else:
     from core import *
+    from response_crypto import response_link, seal, unseal
     from scoring import calculate_response_scores
 
 bp = Blueprint("evaluator_api", __name__)
+
+
+def _target_access_error(target: dict[str, Any]) -> ApiError:
+    if target.get("target_type") == "office":
+        return ApiError("Your evaluator role cannot evaluate this office.", 403)
+    return ApiError("You can evaluate only offices/units selected in your membership.", 403)
 
 
 def _load_evaluator_target(cursor: Any, target_id: int) -> dict[str, Any] | None:
     return fetch_one(
         cursor,
         "SELECT tc.id, tc.target_type, tc.campus_id, tc.is_central, "
-        "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name, "
+        "tc.active, o.evaluator_roles "
         "FROM target_catalog tc LEFT JOIN campuses c ON c.id = tc.campus_id "
+        "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
         "WHERE tc.id = %s",
         (target_id,),
     )
@@ -28,6 +36,13 @@ def _has_evaluator_target_access(
     user: dict[str, Any],
     target: dict[str, Any],
 ) -> bool:
+    if target.get("target_type") == "office":
+        position_role = user.get("position_role")
+        return (
+            bool(target["active"])
+            and position_role in OFFICE_EVALUATOR_ROLES
+            and position_role in (target["evaluator_roles"] or "").split(",")
+        )
     if (
         user.get("position_role") == "teaching_faculty"
         and target.get("target_type") == "vice_president"
@@ -62,7 +77,7 @@ def evaluator_targets():
             "FROM user_office_assignments ua "
             "JOIN target_catalog tc ON tc.id = ua.target_id "
             "LEFT JOIN campuses c ON c.id = tc.campus_id "
-            "WHERE ua.user_id = %s AND ua.assignment_role = 'member' "
+            "WHERE ua.user_id = %s AND ua.assignment_role = 'member' AND tc.target_type <> 'office' "
             "ORDER BY tc.name",
             (user["id"],),
         )
@@ -83,6 +98,18 @@ def evaluator_targets():
                 for target in vice_presidents
                 if target["target_id"] not in known_target_ids
             )
+        if user.get("position_role") in OFFICE_EVALUATOR_ROLES:
+            targets.extend(fetch_all(
+                cursor,
+                "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
+                "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
+                "FROM target_catalog tc "
+                "JOIN offices o ON tc.target_ref_id = o.id "
+                "LEFT JOIN campuses c ON c.id = tc.campus_id "
+                "WHERE tc.target_type = 'office' AND tc.active = 1 "
+                "AND FIND_IN_SET(%s, o.evaluator_roles) ORDER BY tc.name",
+                (user["position_role"],),
+            ))
         open_cycles = [
             cycle
             for cycle in cycles
@@ -148,35 +175,18 @@ def evaluator_submission():
             raise ApiError("Evaluation not found.", 404)
         score_record = fetch_one(
             cursor,
-            "SELECT total_score, mean_score, section_count, section_scores "
+            "SELECT score_payload "
             "FROM evaluator_response_scores "
             "WHERE score_link_token = %s AND cycle_id = %s AND target_id = %s",
-            (submission["submission_token"], cycle_id, target_id),
+            (response_link(submission["submission_token"]), cycle_id, target_id),
         )
         target = _load_evaluator_target(cursor, target_id)
         if not target:
             raise ApiError("Evaluation not found.", 404)
-        scores = None
-        if score_record:
-            section_scores = score_record["section_scores"]
-            if isinstance(section_scores, (str, bytes, bytearray)):
-                section_scores = json.loads(section_scores)
-            scores = {
-                "total_score": float(score_record["total_score"]),
-                "mean_score": float(score_record["mean_score"]),
-                "section_count": score_record["section_count"],
-                "section_scores": [
-                    {
-                        "section_id": section["section_id"],
-                        "title": section["title"],
-                        "score": float(section["score"]),
-                    }
-                    for section in section_scores
-                ],
-            }
+        scores = unseal("scores", score_record["score_payload"]) if score_record else None
         answers = fetch_all(
             cursor,
-            "SELECT ea.question_id, ea.answer_value, q.prompt AS question, "
+            "SELECT ea.question_id, ea.answer_payload, q.prompt AS question, "
             "q.question_type AS question_type, q.section_id, sec.title AS section_title, "
             "sec.sort_order AS section_sort_order, q.sort_order AS question_sort_order "
             "FROM evaluator_answers ea "
@@ -184,8 +194,10 @@ def evaluator_submission():
             "JOIN sections sec ON sec.id = q.section_id "
             "WHERE ea.submission_token = %s "
             "ORDER BY sec.sort_order, sec.id, q.sort_order, q.id",
-            (submission["submission_token"],),
+            (response_link(submission["submission_token"]),),
         )
+        for answer in answers:
+            answer["value"] = unseal("answer", answer["answer_payload"])["value"]
         choice_question_ids = sorted(
             {
                 answer["question_id"]
@@ -210,9 +222,7 @@ def evaluator_submission():
         sections = []
         sections_by_id = {}
         for answer in answers:
-            value = answer["answer_value"]
-            if isinstance(value, (str, bytes, bytearray)):
-                value = json.loads(value)
+            value = answer["value"]
             question_type = answer["question_type"]
             question_id = answer["question_id"]
             if question_type == "single_choice":
@@ -274,7 +284,7 @@ def evaluator_form(target_id: int):
         if not target:
             raise ApiError("Target not found.", 404)
         if not _has_evaluator_target_access(cursor, user, target):
-            raise ApiError("You can evaluate only offices/units selected in your membership.", 403)
+            raise _target_access_error(target)
         previous = fetch_one(
             cursor,
             "SELECT id FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
@@ -291,6 +301,7 @@ def evaluator_form(target_id: int):
         cycle_name=cycle.get("name"),
         target_id=target_id,
         target_name=target["target_name"],
+        position_role=user.get("position_role"),
         survey_title=survey["title"],
         description=survey["description"],
         sections=survey["sections"],
@@ -321,7 +332,7 @@ def submit_evaluation():
             if not target:
                 raise ApiError("Target not found.", 404)
             if not _has_evaluator_target_access(cursor, user, target):
-                raise ApiError("You can evaluate only offices/units selected in your membership.", 403)
+                raise _target_access_error(target)
             existing = fetch_one(
                 cursor,
                 "SELECT id FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
@@ -345,8 +356,7 @@ def submit_evaluation():
                 for section in survey["sections"]
                 for question in section["questions"]
             ]
-            questions_by_id = {question["id"]: question for question in questions}
-            tallies, comments, individual_answers = validate_questions(questions, payload.get("answers"))
+            _, comments, individual_answers = validate_questions(questions, payload.get("answers"))
             score_data = calculate_response_scores(survey["sections"], individual_answers)
             submission_token = str(uuid.uuid4())
             stage = "participation"
@@ -357,69 +367,37 @@ def submit_evaluation():
                 (submission_token, user["id"], cycle_id, target_id),
             )
             response_id = str(uuid.uuid4())
+            link = response_link(submission_token)
+            scores = {
+                field: float(score_data[field]) if score_data[field] is not None else None
+                for field in ("total_score", "mean_score")
+            }
+            scores["section_scores"] = [
+                {**section, "score": float(section["score"])}
+                for section in score_data["section_scores"]
+            ]
             cursor.execute(
                 "INSERT INTO evaluator_response_scores "
-                "(response_id, score_link_token, cycle_id, target_id, total_score, mean_score, "
-                "section_count, section_scores) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                (
-                    response_id,
-                    submission_token,
-                    cycle_id,
-                    target_id,
-                    score_data["total_score"],
-                    score_data["mean_score"],
-                    score_data["section_count"],
-                    json.dumps(
-                        [
-                            {
-                                "section_id": section["section_id"],
-                                "title": section["title"],
-                                "score": float(section["score"]),
-                            }
-                            for section in score_data["section_scores"]
-                        ],
-                        ensure_ascii=False,
-                    ),
-                ),
+                "(response_id, score_link_token, cycle_id, target_id, score_payload) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (response_id, link, cycle_id, target_id, seal("scores", {
+                    **scores, "section_count": score_data["section_count"],
+                })),
             )
             stage = "answers"
             if individual_answers:
-                answer_contributions = [
-                    (
-                        question_id,
-                        answer_value,
-                        score_data["question_scores"].get(question_id),
-                    )
-                    for question_id, answer_value in individual_answers
-                ]
+                encrypted_answers = []
+                for question_id, answer_value in individual_answers:
+                    score = score_data["question_scores"].get(question_id)
+                    encrypted_answers.append((link, response_id, cycle_id, target_id, question_id, seal("answer", {
+                        "value": answer_value,
+                        "score": float(score) if score is not None else None,
+                    })))
                 cursor.executemany(
                     "INSERT INTO evaluator_answers "
-                    "(submission_token, response_id, cycle_id, target_id, question_id, "
-                    "selected_option_id, answer_value, score) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                    [
-                        (
-                            submission_token,
-                            response_id,
-                            cycle_id,
-                            target_id,
-                            question_id,
-                            answer_value
-                            if questions_by_id[question_id]["type"] == "single_choice"
-                            else None,
-                            json.dumps(answer_value, ensure_ascii=False),
-                            question_score,
-                        )
-                        for question_id, answer_value, question_score in answer_contributions
-                    ],
-                )
-            for question_id, option_key in tallies:
-                cursor.execute(
-                    "INSERT INTO answer_tallies "
-                    "(cycle_id, target_id, question_id, option_key, cnt) "
-                    "VALUES (%s, %s, %s, %s, 1) "
-                    "ON DUPLICATE KEY UPDATE cnt = cnt + 1",
-                    (cycle_id, target_id, question_id, str(option_key)),
+                    "(submission_token, response_id, cycle_id, target_id, question_id, answer_payload) "
+                    "VALUES (%s, %s, %s, %s, %s, %s)",
+                    encrypted_answers,
                 )
             cursor.execute(
                 "INSERT INTO response_counts (cycle_id, target_id, total_submissions) "
@@ -431,7 +409,7 @@ def submit_evaluation():
                     "INSERT INTO comments "
                     "(submission_token, cycle_id, target_id, question_id, comment_text) "
                     "VALUES (%s, %s, %s, %s, %s)",
-                    (submission_token, cycle_id, target_id, question_id, body),
+                    (link, cycle_id, target_id, question_id, seal("comment", body)),
                 )
             conn.commit()
         except mysql.connector.IntegrityError as error:
@@ -446,16 +424,7 @@ def submit_evaluation():
             cursor.close()
     return jsonify(
         status="submitted",
-        total_score=float(score_data["total_score"]),
-        mean_score=float(score_data["mean_score"]),
-        section_scores=[
-            {
-                "section_id": section["section_id"],
-                "title": section["title"],
-                "score": float(section["score"]),
-            }
-            for section in score_data["section_scores"]
-        ],
+        **scores,
         question_scores={
             str(question_id): float(score) if score is not None else None
             for question_id, score in score_data["question_scores"].items()
