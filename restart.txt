@@ -34,9 +34,16 @@ chmod +x ~/restart-eval.sh
 
 Run it any time:
 
-bash
+terminal
 ~/restart-eval.sh
 
 
 cron jobs
 /home/capsueval/start-eval.sh >/dev/null 2>&1
+
+
+to install r.txt
+cd ~/repositories/evaluation-system/backend
+git pull
+venv/bin/pip install -r requirements.txt
+~/restart-eval.sh

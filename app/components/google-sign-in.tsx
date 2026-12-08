@@ -18,7 +18,7 @@ type GoogleIdentity = {
     nonce: string;
     callback: (response: { credential: string }) => void;
   }) => void;
-  renderButton: (element: HTMLElement, options: { theme: string; size: string; text: string; locale: string }) => void;
+  renderButton: (element: HTMLElement, options: { theme: string; size: string; text: string; locale: string; width: number }) => void;
 };
 type GoogleResponse = { status: "authenticated" } | GoogleProfile;
 
@@ -70,9 +70,20 @@ export default function GoogleSignIn({ onProfile, resumeRegistration = false }: 
         }
       },
     });
-    identity.renderButton(button, { theme: "outline", size: "large", text: "continue_with", locale: "en" });
+    let renderedWidth = 0;
+    const renderButton = () => {
+      const width = Math.min(button.clientWidth, 400);
+      if (width === 0 || width === renderedWidth) return;
+      renderedWidth = width;
+      button.replaceChildren();
+      identity.renderButton(button, { theme: "outline", size: "large", text: "continue_with", locale: "en", width });
+    };
+    renderButton();
+    const observer = new ResizeObserver(renderButton);
+    observer.observe(button);
     return () => {
       active = false;
+      observer.disconnect();
       button.replaceChildren();
     };
   }, [googleConfig, googleReady, onProfile, router]);
@@ -89,7 +100,7 @@ export default function GoogleSignIn({ onProfile, resumeRegistration = false }: 
             onError={() => setGoogleError("Could not load Google sign-in. Try again after reloading.")}
           />
           <p className="text-sm font-semibold text-slate-900">Use your CAPSU Google account</p>
-          <div ref={googleButton} />
+          <div ref={googleButton} className="w-full" />
         </>
       )}
       {googleError && <p role="alert" className="text-sm text-red-700">{googleError}</p>}
