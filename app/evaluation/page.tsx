@@ -395,7 +395,9 @@ export default function MyEvaluationsPage() {
                     <li key={evaluationKey(evaluation)} className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-200 hover:shadow-sm">
                       <p className="wrap-anywhere font-semibold leading-5 text-[#15324C]">{evaluation.target_name}</p>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <p className="text-xs font-medium text-slate-600">{locationOf(evaluation)}</p>
+                        <p className="wrap-anywhere text-xs font-medium text-slate-600">
+                          {[evaluation.office_head_name, locationOf(evaluation)].filter(Boolean).join(" · ")}
+                        </p>
                         <button
                           type="button"
                           aria-label={`View answers for ${evaluation.target_name}`}

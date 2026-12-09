@@ -48,8 +48,8 @@ def _central_office_targets(cursor: Any, user: dict[str, Any], target_id: int | 
     placeholders = ", ".join(["%s"] * len(CENTRAL_OFFICE_TARGET_TYPES))
     query = (
         "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-        "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
-        "FROM target_catalog tc "
+        "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
         "LEFT JOIN campuses c ON c.id = tc.campus_id "
         "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
         f"WHERE tc.active = 1 AND tc.target_type IN ({placeholders}) "
@@ -68,9 +68,9 @@ def _load_evaluator_target(cursor: Any, target_id: int) -> dict[str, Any] | None
     return fetch_one(
         cursor,
         "SELECT tc.id, tc.target_type, tc.code, tc.campus_id, tc.is_central, "
-        "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name, "
+        "t.office_head_name, tc.name AS target_name, c.name AS campus_name, "
         "tc.active, c.active AS campus_active, o.evaluator_roles "
-        "FROM target_catalog tc LEFT JOIN campuses c ON c.id = tc.campus_id "
+        "FROM target_catalog tc JOIN targets t ON t.id = tc.id LEFT JOIN campuses c ON c.id = tc.campus_id "
         "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
         "WHERE tc.id = %s",
         (target_id,),
@@ -123,9 +123,9 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
     targets = fetch_all(
         cursor,
         "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-        "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
         "FROM user_office_assignments ua "
-        "JOIN target_catalog tc ON tc.id = ua.target_id "
+        "JOIN target_catalog tc ON tc.id = ua.target_id JOIN targets t ON t.id = tc.id "
         "LEFT JOIN campuses c ON c.id = tc.campus_id "
         "WHERE ua.user_id = %s AND ua.assignment_role = 'member' AND tc.target_type <> 'office' "
         "ORDER BY tc.name",
@@ -136,8 +136,8 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
         campus_targets = fetch_all(
             cursor,
             "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-            "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
-            "FROM target_catalog tc JOIN campuses c ON c.id = tc.campus_id "
+            "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+            "FROM target_catalog tc JOIN targets t ON t.id = tc.id JOIN campuses c ON c.id = tc.campus_id "
             "WHERE tc.target_type IN (%s, %s) AND tc.campus_id = %s "
             "AND tc.active = 1 AND c.active = 1 ORDER BY tc.name",
             (*CAMPUS_LEADERSHIP_TARGET_TYPES, campus_id),
@@ -152,8 +152,8 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
         vice_presidents = fetch_all(
             cursor,
             "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-            "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
-            "FROM target_catalog tc "
+            "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+            "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
             "LEFT JOIN campuses c ON c.id = tc.campus_id "
             "WHERE tc.target_type = 'vice_president' "
             "AND tc.active = 1 "
@@ -169,8 +169,8 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
         targets.extend(fetch_all(
             cursor,
             "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-            "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
-            "FROM target_catalog tc "
+            "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+            "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
             "JOIN offices o ON tc.target_ref_id = o.id "
             "LEFT JOIN campuses c ON c.id = tc.campus_id "
             "WHERE tc.target_type = 'office' AND tc.active = 1 "
@@ -190,8 +190,8 @@ def _student_leader_director_targets(cursor: Any) -> list[dict[str, Any]]:
     return fetch_all(
         cursor,
         "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-        "NULL AS office_head_name, tc.name AS target_name, c.name AS campus_name "
-        "FROM target_catalog tc LEFT JOIN campuses c ON c.id = tc.campus_id "
+        "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "FROM target_catalog tc JOIN targets t ON t.id = tc.id LEFT JOIN campuses c ON c.id = tc.campus_id "
         f"WHERE tc.active = 1 AND ({' OR '.join(filters)}) ORDER BY tc.name, tc.id",
         tuple(parameters),
     )
