@@ -40,15 +40,14 @@ class RegistrationProfileTests(unittest.TestCase):
             self.assertFalse(_has_evaluator_target_access(None, {"id": 9, "campus_id": 20}, target))
             fetch.assert_not_called()
 
-    def test_teaching_faculty_has_direct_vice_president_target_access(self):
+    def test_evaluators_have_direct_access_to_active_leadership_targets(self):
         with patch("backend.routes.evaluator.fetch_one") as fetch:
-            self.assertTrue(
-                _has_evaluator_target_access(
-                    None,
-                    {"id": 8, "position_role": "teaching_faculty", "campus_id": 21},
-                    {"id": 14, "target_type": "vice_president", "campus_id": None},
-                )
-            )
+            user = {"id": 8, "position_role": "non_teaching_staff", "campus_id": 21}
+            for target_type in ("director", "vice_president", "rde_director"):
+                with self.subTest(target_type=target_type):
+                    target = {"id": 14, "target_type": target_type, "campus_id": None, "active": 1}
+                    self.assertTrue(_has_evaluator_target_access(None, user, target))
+                    self.assertFalse(_has_evaluator_target_access(None, user, {**target, "active": 0}))
             fetch.assert_not_called()
 
     def test_teaching_faculty_can_evaluate_vice_presidents_regardless_of_campus(self):

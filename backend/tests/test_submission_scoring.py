@@ -199,7 +199,7 @@ class EvaluationTargetAccessTests(unittest.TestCase):
             session["user_id"] = self.user["id"]
         return client
 
-    def test_target_list_is_limited_to_selected_memberships(self):
+    def test_target_list_includes_leadership_and_selected_memberships(self):
         cycle = {
             "cycle_id": 3,
             "cycle_name": "Current cycle",
@@ -223,10 +223,12 @@ class EvaluationTargetAccessTests(unittest.TestCase):
         self.assertEqual(response.get_json()["items"][0]["target_name"], "Office Alpha")
         target_query = fetch_all.call_args_list[1].args[1]
         self.assertIn("FROM user_office_assignments ua", target_query)
-        self.assertIn("JOIN target_catalog tc", target_query)
+        self.assertIn("FROM target_catalog tc", target_query)
+        self.assertIn("tc.active = 1", target_query)
+        self.assertIn("tc.target_type IN (%s, %s, %s) OR EXISTS", target_query)
         self.assertIn("assignment_role = 'member'", target_query)
         self.assertNotIn("FROM targets", target_query)
-        self.assertEqual(fetch_all.call_args_list[1].args[2], (self.user["id"],))
+        self.assertEqual(fetch_all.call_args_list[1].args[2], ("director", "vice_president", "rde_director", self.user["id"]))
         self.assertNotIn("cycle_targets", fetch_all.call_args_list[1].args[1])
 
     def test_target_list_returns_selected_memberships_when_no_cycle_is_open(self):
@@ -243,7 +245,7 @@ class EvaluationTargetAccessTests(unittest.TestCase):
         target_query = fetch_all.call_args_list[1].args[1]
         self.assertIn("FROM user_office_assignments ua", target_query)
         self.assertNotIn("FROM targets", target_query)
-        self.assertEqual(fetch_all.call_args_list[1].args[2], (self.user["id"],))
+        self.assertEqual(fetch_all.call_args_list[1].args[2], ("director", "vice_president", "rde_director", self.user["id"]))
         self.assertEqual(
             response.get_json()["items"],
             [
@@ -353,7 +355,7 @@ class EvaluationTargetAccessTests(unittest.TestCase):
                 self.assertEqual(response.status_code, expected_status)
                 self.assertEqual(load_survey.called, expected_status == 200)
 
-    def test_central_office_list_loads_eligible_targets_outside_own_assignments(self):
+    def test_central_office_list_includes_eligible_targets_regardless_of_assignment(self):
         user = {**self.user, "campus_id": 28, "position_role": "non_teaching_staff"}
         types = ["director", "vice_president", "rde_director", "office"]
         targets = [{**self.target, "target_id": index, "target_type": kind}
@@ -369,11 +371,11 @@ class EvaluationTargetAccessTests(unittest.TestCase):
         self.assertEqual([row["target_type"] for row in response.get_json()["items"]], types)
         _, query, params = fetch.call_args.args
         self.assertIn("tc.active = 1", query)
-        self.assertIn("AND NOT EXISTS (SELECT 1 FROM user_office_assignments", query)
+        self.assertNotIn("user_office_assignments", query)
         self.assertIn("FIND_IN_SET(%s, o.evaluator_roles)", query)
-        self.assertEqual(params, ("director", "vice_president", "rde_director", "office", "non_teaching_staff", user["id"]))
+        self.assertEqual(params, ("director", "vice_president", "rde_director", "office", "non_teaching_staff"))
 
-    def test_central_office_cannot_open_or_submit_its_own_director_form(self):
+    def test_central_office_cannot_open_or_submit_an_unavailable_director_form(self):
         user = {**self.user, "campus_id": 28}
         cycle = {"id": 3, "survey_id": 4, "status": "open"}
         with patch("backend.core._current_user", return_value=user), patch(

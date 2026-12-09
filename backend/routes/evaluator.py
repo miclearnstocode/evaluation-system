@@ -15,7 +15,8 @@ else:
 bp = Blueprint("evaluator_api", __name__)
 
 CENTRAL_OFFICE_CAMPUS_ID = 28
-CENTRAL_OFFICE_TARGET_TYPES = ("director", "vice_president", "rde_director", "office")
+LEADERSHIP_TARGET_TYPES = ("director", "vice_president", "rde_director")
+CENTRAL_OFFICE_TARGET_TYPES = (*LEADERSHIP_TARGET_TYPES, "office")
 CAMPUS_LEADERSHIP_TARGET_TYPES = ("campus_administrator", "satellite_college_director")
 STUDENT_LEADER_TARGET_CODES = {
     "director": (
@@ -32,7 +33,7 @@ def _target_access_error(user: dict[str, Any], target: dict[str, Any]) -> ApiErr
         return ApiError("This director target is unavailable to Student Leaders.", 403)
     if user.get("campus_id") == CENTRAL_OFFICE_CAMPUS_ID:
         return ApiError(
-            "Central Office evaluators can evaluate active Directors, Vice Presidents, RDE Directors, and eligible Offices outside their own assignments.",
+            "Central Office evaluators can evaluate active Directors, Vice Presidents, RDE Directors, and eligible Offices.",
             403,
         )
     if target.get("target_type") in CAMPUS_LEADERSHIP_TARGET_TYPES:
@@ -54,10 +55,8 @@ def _central_office_targets(cursor: Any, user: dict[str, Any], target_id: int | 
         "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
         f"WHERE tc.active = 1 AND tc.target_type IN ({placeholders}) "
         "AND (tc.target_type <> 'office' OR FIND_IN_SET(%s, o.evaluator_roles)) "
-        "AND NOT EXISTS (SELECT 1 FROM user_office_assignments ua "
-        "WHERE ua.user_id = %s AND ua.target_id = tc.id)"
     )
-    parameters = (*CENTRAL_OFFICE_TARGET_TYPES, office_role, user["id"])
+    parameters = (*CENTRAL_OFFICE_TARGET_TYPES, office_role)
     if target_id is not None:
         query += " AND tc.id = %s"
         parameters += (target_id,)
@@ -103,11 +102,8 @@ def _has_evaluator_target_access(
             and position_role in OFFICE_EVALUATOR_ROLES
             and position_role in (target["evaluator_roles"] or "").split(",")
         )
-    if (
-        user.get("position_role") == "teaching_faculty"
-        and target.get("target_type") == "vice_president"
-    ):
-        return True
+    if target.get("target_type") in LEADERSHIP_TARGET_TYPES:
+        return bool(target.get("active"))
     target_id = target.get("id") or target.get("target_id")
     if not target_id:
         return False
@@ -124,12 +120,14 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
         cursor,
         "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
         "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
-        "FROM user_office_assignments ua "
-        "JOIN target_catalog tc ON tc.id = ua.target_id JOIN targets t ON t.id = tc.id "
+        "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
         "LEFT JOIN campuses c ON c.id = tc.campus_id "
-        "WHERE ua.user_id = %s AND ua.assignment_role = 'member' AND tc.target_type <> 'office' "
+        "WHERE tc.active = 1 AND tc.target_type <> 'office' AND ("
+        "tc.target_type IN (%s, %s, %s) OR EXISTS ("
+        "SELECT 1 FROM user_office_assignments ua WHERE ua.target_id = tc.id "
+        "AND ua.user_id = %s AND ua.assignment_role = 'member')) "
         "ORDER BY tc.name",
-        (user["id"],),
+        (*LEADERSHIP_TARGET_TYPES, user["id"]),
     )
     campus_id = user.get("campus_id")
     if campus_id is not None:
@@ -146,23 +144,6 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
         targets.extend(
             target
             for target in campus_targets
-            if target["target_id"] not in known_target_ids
-        )
-    if user.get("position_role") == "teaching_faculty":
-        vice_presidents = fetch_all(
-            cursor,
-            "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-            "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
-            "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
-            "LEFT JOIN campuses c ON c.id = tc.campus_id "
-            "WHERE tc.target_type = 'vice_president' "
-            "AND tc.active = 1 "
-            "ORDER BY tc.name",
-        )
-        known_target_ids = {target["target_id"] for target in targets}
-        targets.extend(
-            target
-            for target in vice_presidents
             if target["target_id"] not in known_target_ids
         )
     if user.get("position_role") in OFFICE_EVALUATOR_ROLES:

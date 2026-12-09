@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import bcrypt
+from mysql.connector import OperationalError
 from werkzeug.security import generate_password_hash
 
 from backend.app import ApiError, _insert_all_cycle_targets, create_app
@@ -477,6 +478,41 @@ class RegistrationFlowTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(len(connection.db_cursor.batch_executed[0][1]), 41)
+
+    def test_registration_rolls_back_eight_memberships_on_deadlock(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = RegistrationConnection()
+        codes = [f"OFFICE_{index}" for index in range(8)]
+        offices = [
+            {"code": code, "campus_id": None, "target_id": index, "target_active": True}
+            for index, code in enumerate(codes, start=1)
+        ]
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.routes.auth.connection", fake_connection), patch(
+            "backend.routes.auth.fetch_all",
+            side_effect=lambda cursor, query, params: offices if "FROM `directors`" in query else [],
+        ), patch.object(connection, "rollback") as rollback, patch.object(
+            connection.db_cursor, "executemany", side_effect=OperationalError(errno=1213)
+        ) as insert_memberships, self.assertLogs(app.logger, level="ERROR"):
+            response = app.test_client().post("/api/auth/register", json={
+                "email": "evaluator@capsu.edu.ph",
+                "password": "secure-password-123",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "position_role": "teaching_faculty",
+                "office_unit_codes": codes,
+                "location_code": "MAIN",
+                "years_of_service": "1_5",
+            })
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(len(insert_memberships.call_args.args[1]), 8)
+        rollback.assert_called_once()
+        self.assertFalse(connection.committed)
 
     def test_registration_creates_active_account_without_email_verification(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})

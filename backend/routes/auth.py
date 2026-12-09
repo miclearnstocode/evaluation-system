@@ -367,6 +367,7 @@ def register():
 
     with connection() as conn:
         cursor = conn.cursor(dictionary=True)
+        stage = "validating assignments"
         try:
             conn.start_transaction()
             campus = fetch_one(
@@ -435,6 +436,7 @@ def register():
             ):
                 raise ApiError("One of the selected Offices/Units is inactive.", 409)
 
+            stage = "creating account"
             cursor.execute(
                 "INSERT INTO users "
                 "(email, password_hash, first_name, last_name, role, campus_id, "
@@ -454,8 +456,10 @@ def register():
             user_id = cursor.lastrowid
             if google_identity:
                 cursor.execute("UPDATE users SET google_sub = %s WHERE id = %s", (google_identity["sub"], user_id))
-            target_ids_by_code = {}
-            for code in office_unit_codes:
+            stage = "preparing office targets"
+            target_ids = []
+            now = _utcnow_naive()
+            for code in sorted(office_unit_codes):
                 office = offices_by_code[code][0]
                 target_id = office["target_id"]
                 if target_id is None:
@@ -488,10 +492,11 @@ def register():
                             f"WHERE target_type = %s AND {reference_column} = %s",
                             (target_type, office["source_id"]),
                         )
-                        if not target or not target["active"]:
+                        if not target:
                             raise
+                        if not target["active"]:
+                            raise ApiError("A selected Office/Unit was deactivated. Reload and try again.", 409) from None
                         target_id = target["id"]
-                now = _utcnow_naive()
                 cursor.execute(
                     "INSERT IGNORE INTO cycle_targets (cycle_id, target_id) "
                     "SELECT c.id, %s FROM eval_cycles c "
@@ -499,20 +504,25 @@ def register():
                     "AND (c.target_type = 'all' OR c.target_type = %s)",
                     (target_id, now, now, office["target_type"]),
                 )
-                target_ids_by_code[code] = target_id
+                target_ids.append(target_id)
 
-            if office_unit_codes:
+            stage = "saving memberships"
+            if target_ids:
                 cursor.executemany(
                     "INSERT INTO user_office_assignments (user_id, target_id, assignment_role) "
                     "VALUES (%s, %s, 'member')",
-                    [(user_id, target_ids_by_code[code]) for code in office_unit_codes],
+                    [(user_id, target_id) for target_id in target_ids],
                 )
+            stage = "committing registration"
             conn.commit()
-        except mysql.connector.IntegrityError as error:
+        except mysql.connector.Error as error:
             conn.rollback()
-            if error.errno == 1062:
+            if error.errno == 1062 and stage == "creating account":
                 raise ApiError("An account already exists for that email address.", 409) from None
-            raise
+            current_app.logger.error("Registration failed while %s (MySQL error %s).", stage, error.errno)
+            if error.errno in {1205, 1213}:
+                raise ApiError("Registration is temporarily busy. Please try again.", 503) from None
+            raise ApiError("The server could not save your registration. Please contact support if this continues.", 500) from None
         except Exception:
             conn.rollback()
             raise
