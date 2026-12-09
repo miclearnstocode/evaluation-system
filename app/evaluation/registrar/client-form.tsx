@@ -761,33 +761,29 @@ export default function EvaluationForm({
             </section>
 
             {/* Sticky progress */}
-            <div className="sticky top-0 z-10 -mx-3 border-b border-slate-200/70 bg-slate-50/85 px-3 py-3 sm:-mx-5 sm:px-5 backdrop-blur-md">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="inline-flex items-center gap-1.5 text-slate-600">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
-                    <line x1="8" y1="6" x2="21" y2="6" />
-                    <line x1="8" y1="12" x2="21" y2="12" />
-                    <line x1="8" y1="18" x2="21" y2="18" />
-                    <line x1="3" y1="6" x2="3.01" y2="6" />
-                    <line x1="3" y1="12" x2="3.01" y2="12" />
-                    <line x1="3" y1="18" x2="3.01" y2="18" />
-                  </svg>
-                  Progress
-                </span>
-                <span className="text-teal-800">
-                  {answeredQuestions} of {totalQuestions} answered · {progress}%
+            <div className="sticky top-2 z-10 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur-md sm:px-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span className="text-sm font-semibold text-[#1F3A5F]">Evaluation progress</span>
+                  <span className="text-xs text-slate-600">
+                    <span className="font-semibold tabular-nums">{answeredQuestions} of {totalQuestions}</span> answered
+                  </span>
+                </div>
+                <span className="shrink-0 rounded-full bg-teal-50 px-2.5 py-1 text-sm font-bold tabular-nums text-teal-800">
+                  {progress}%
                 </span>
               </div>
               <div
-                className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
+                className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200"
                 role="progressbar"
                 aria-label="Evaluation progress"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={progress}
+                aria-valuetext={`${answeredQuestions} of ${totalQuestions} questions answered, ${progress}%`}
               >
                 <div
-                  className="h-full rounded-full bg-linear-to-r from-[#1F3A5F] via-[#12AC97] to-[#0F9D8A] transition-all duration-500"
+                  className="h-full rounded-full bg-linear-to-r from-teal-700 to-teal-500 motion-safe:transition-[width] motion-safe:duration-300"
                   style={{ width: `${progress}%` }}
                 />
               </div>
