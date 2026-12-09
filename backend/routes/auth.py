@@ -188,6 +188,11 @@ def google_sign_in():
     return jsonify(_google_registration_profile(identity))
 
 
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_LOCKOUT = timedelta(minutes=15)
+INVALID_LOGIN = "Invalid email or password. After five failed attempts, wait 15 minutes before trying again."
+
+
 @bp.post("/api/auth/login")
 def login():
     payload = _json_body()
@@ -197,19 +202,45 @@ def login():
         raise ApiError("Email and password are required.")
     with connection("admin") as conn:
         cursor = conn.cursor(dictionary=True)
-        user = fetch_one(
-            cursor,
-            "SELECT id, email, password_hash, role, active FROM users WHERE email = %s",
-            (email.strip().lower(),),
-        )
-        cursor.close()
-    if (
-        not user
-        or not user["active"]
-        or not user["password_hash"]
-        or not _password_matches(user["password_hash"], password)
-    ):
-        raise ApiError("Invalid email or password.", 401)
+        try:
+            user = fetch_one(
+                cursor,
+                "SELECT id, password_hash, role, active, login_failed_attempts, login_attempt_expires_at "
+                "FROM users WHERE email = %s FOR UPDATE",
+                (email.strip().lower(),),
+            )
+            if not user or not user["active"] or not user["password_hash"]:
+                raise ApiError(INVALID_LOGIN, 401)
+
+            now = _utcnow_naive()
+            expires_at = user["login_attempt_expires_at"]
+            failures = user["login_failed_attempts"] if expires_at and expires_at > now else 0
+            if failures >= LOGIN_FAILURE_LIMIT:
+                raise ApiError(INVALID_LOGIN, 401)
+
+            try:
+                valid_password = _password_matches(user["password_hash"], password)
+            except ValueError:
+                valid_password = False
+            if valid_password:
+                if user["login_failed_attempts"]:
+                    cursor.execute(
+                        "UPDATE users SET login_failed_attempts = 0, login_attempt_expires_at = NULL WHERE id = %s",
+                        (user["id"],),
+                    )
+                conn.commit()
+            else:
+                failures += 1
+                if failures in {1, LOGIN_FAILURE_LIMIT}:
+                    expires_at = now + LOGIN_LOCKOUT
+                cursor.execute(
+                    "UPDATE users SET login_failed_attempts = %s, login_attempt_expires_at = %s WHERE id = %s",
+                    (failures, expires_at, user["id"]),
+                )
+                conn.commit()
+                raise ApiError(INVALID_LOGIN, 401)
+        finally:
+            cursor.close()
     session.clear()
     session["user_id"] = user["id"]
     session.permanent = True

@@ -1,5 +1,6 @@
 import unittest
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import bcrypt
@@ -181,11 +182,16 @@ class TargetCursor:
 
 class LoginCursor:
     def __init__(self, user):
-        self.user = user
+        self.user = {"login_failed_attempts": 0, "login_attempt_expires_at": None, **user}
         self.query = ""
 
     def execute(self, query, params=()):
         self.query = query
+        if query.startswith("UPDATE users SET login_failed_attempts"):
+            if len(params) == 3:
+                self.user["login_failed_attempts"], self.user["login_attempt_expires_at"] = params[:2]
+            else:
+                self.user.update(login_failed_attempts=0, login_attempt_expires_at=None)
 
     def fetchone(self):
         return self.user
@@ -204,11 +210,44 @@ class LoginConnection:
     def cursor(self, dictionary=False):
         return self.db_cursor
 
+    def commit(self):
+        pass
+
     def close(self):
         pass
 
 
 class LoginFlowTests(unittest.TestCase):
+    def test_password_lockout_is_shared_expires_and_resets_after_success(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = LoginConnection({"id": 7, "password_hash": "test-hash", "active": 1, "role": "evaluator"})
+        now = datetime(2026, 12, 9, 10)
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        def sign_in(password, email="evaluator@capsu.edu.ph"):
+            return app.test_client().post("/api/auth/login", json={"email": email, "password": password})
+
+        with patch("backend.routes.auth.connection", fake_connection), patch(
+            "backend.routes.auth._utcnow_naive", return_value=now
+        ) as clock, patch(
+            "backend.routes.auth._password_matches", side_effect=lambda _, password: password == "correct"
+        ) as verify:
+            self.assertEqual(sign_in("wrong").status_code, 401)
+            self.assertEqual(sign_in("correct").status_code, 200)
+            self.assertEqual(connection.db_cursor.user["login_failed_attempts"], 0)
+            for _ in range(5):
+                self.assertEqual(sign_in("wrong").status_code, 401)
+            attempts = verify.call_count
+            self.assertEqual(sign_in("correct", " EVALUATOR@CAPSU.EDU.PH ").status_code, 401)
+            self.assertEqual(verify.call_count, attempts)
+            self.assertEqual(connection.db_cursor.user["login_attempt_expires_at"], now + timedelta(minutes=15))
+            clock.return_value = now + timedelta(minutes=15)
+            self.assertEqual(sign_in("correct").status_code, 200)
+            self.assertEqual(connection.db_cursor.user["login_failed_attempts"], 0)
+
     def test_admin_login_is_not_promoted_to_super_admin(self):
         password = "test-admin-password"
         user = {
