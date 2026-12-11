@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
-import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
 import ReviewPageHeader from "./review-page-header";
+import { TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
 
 type Cycle = { id: number; name: string; status: string; target_ids: number[] };
 type Target = {
@@ -16,8 +16,6 @@ type Target = {
 };
 type EvaluatorData = {
   evaluator_number?: number;
-  evaluator_id?: number;
-  evaluator_name?: string;
   submitted: boolean;
   response_enabled?: boolean;
   total_score?: number | string | null;
@@ -50,20 +48,14 @@ type SubmissionData = ReleaseDetails & {
 };
 type RosterEntry = { evaluator: EvaluatorData; id: number; name: string; marker: string };
 
-function targetSubtitle(target: Target, isSuperAdmin: boolean) {
-  return isSuperAdmin
-    ? target.office_head_name?.trim()
-    : getTargetLocationLabel(target.campus_name, Boolean(target.is_central));
+function targetSubtitle(target: Target) {
+  return target.office_head_name?.trim();
 }
 
 function getAvatarColor(name: string) {
   const colors = ["bg-blue-100 text-blue-600", "bg-teal-100 text-teal-600", "bg-indigo-100 text-indigo-600", "bg-purple-100 text-purple-600"];
   const charCode = name.charCodeAt(0) || 0;
   return colors[charCode % colors.length];
-}
-
-function getInitials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 }
 
 function scoreLabel(score: number | string | null | undefined) {
@@ -142,8 +134,7 @@ function ModuleMeanScores({
   );
 }
 
-export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin" | "super_admin" }) {
-  const isSuperAdmin = audience === "super_admin";
+export function SubmissionsOverview() {
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [targets, setTargets] = useState<Target[]>([]);
   const [cycleId, setCycleId] = useState("");
@@ -161,16 +152,7 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    const optionsRequest = isSuperAdmin
-      ? apiFetch<{ cycles: Cycle[]; targets: Target[] }>("/api/admin/results/options")
-      : Promise.all([
-          apiFetch<{ items: Cycle[] }>("/api/admin/cycles"),
-          apiFetch<{ items: Target[] }>("/api/admin/targets"),
-        ]).then(([cycleData, targetData]) => ({
-          cycles: cycleData.items,
-          targets: targetData.items,
-        }));
-    optionsRequest
+    apiFetch<{ cycles: Cycle[]; targets: Target[] }>("/api/admin/results/options")
       .then(({ cycles: cycleItems, targets: targetItems }) => {
         if (!active) return;
         const availableCycles = cycleItems.filter(
@@ -189,7 +171,7 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
       .catch((requestError: Error) => { if (active) setError(requestError.message); })
       .finally(() => { if (active) setLoadingOptions(false); });
     return () => { active = false; };
-  }, [isSuperAdmin]);
+  }, []);
 
   const selectedCycle = cycles.find((cycle) => String(cycle.id) === cycleId);
   const availableTargets = targets.filter((target) => selectedCycle?.target_ids.includes(target.id));
@@ -200,28 +182,26 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
     if (!cycleId || !targetId) return;
     let active = true;
     apiFetch<SubmissionData>(
-      `${isSuperAdmin ? "/api/admin/super-admin/submissions" : "/api/admin/submissions"}?cycle_id=${encodeURIComponent(cycleId)}&target_id=${encodeURIComponent(targetId)}`,
+      `/api/admin/super-admin/submissions?cycle_id=${encodeURIComponent(cycleId)}&target_id=${encodeURIComponent(targetId)}`,
     )
       .then((data) => {
         if (active) {
           setEvaluators([...data.items].sort((a, b) => Number(b.submitted) - Number(a.submitted)));
-          if (isSuperAdmin) {
-            setOfficePercentage(data.office_performance_percentage ?? null);
-            setModuleContributions(data.module_contributions ?? {});
-            setModuleMeans(data.module_means ?? {});
-            setModuleCounts(data.module_eligible_counts ?? {});
-            setReleaseDetails({
-              status: data.status,
-              valid_count: data.valid_count,
-              excluded_count: data.excluded_count,
-            });
-          }
+          setOfficePercentage(data.office_performance_percentage ?? null);
+          setModuleContributions(data.module_contributions ?? {});
+          setModuleMeans(data.module_means ?? {});
+          setModuleCounts(data.module_eligible_counts ?? {});
+          setReleaseDetails({
+            status: data.status,
+            valid_count: data.valid_count,
+            excluded_count: data.excluded_count,
+          });
         }
       })
       .catch((requestError: Error) => { if (active) setError(requestError.message); })
       .finally(() => { if (active) setLoadedSubmissionKey(submissionRequestKey); });
     return () => { active = false; };
-  }, [cycleId, isSuperAdmin, submissionRequestKey, targetId]);
+  }, [cycleId, submissionRequestKey, targetId]);
 
   function resetSelection() {
     setError("");
@@ -235,20 +215,18 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   }
 
   const currentTarget = availableTargets.find((target) => String(target.id) === targetId);
-  const currentTargetSubtitle = currentTarget && targetSubtitle(currentTarget, isSuperAdmin);
+  const currentTargetSubtitle = currentTarget && targetSubtitle(currentTarget);
   const roster: RosterEntry[] = evaluators.map((evaluator, index) => {
     const number = evaluator.evaluator_number ?? index + 1;
-    const name = isSuperAdmin ? `Response ${number}` : evaluator.evaluator_name?.trim() || `Evaluator ${number}`;
+    const name = `Response ${number}`;
     return {
       evaluator,
-      id: !isSuperAdmin && evaluator.evaluator_id !== undefined ? evaluator.evaluator_id : number,
+      id: number,
       name,
-      marker: isSuperAdmin ? String(number) : getInitials(name),
+      marker: String(number),
     };
   });
-  const visibleRoster = isSuperAdmin
-    ? roster.filter(({ evaluator }) => evaluator.submitted && evaluator.response_enabled)
-    : roster;
+  const visibleRoster = roster.filter(({ evaluator }) => evaluator.submitted && evaluator.response_enabled);
   const validCount = releaseDetails.valid_count ?? visibleRoster.length;
   const excludedCount = releaseDetails.excluded_count ?? 0;
   const submittedCount = validCount + excludedCount;
@@ -262,10 +240,8 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   return (
     <div className="mx-auto max-w-7xl space-y-7">
       <ReviewPageHeader
-        title={isSuperAdmin ? "Submission Review" : "Review Submissions"}
-        description={isSuperAdmin
-          ? "Review submission status and mean scores by module for each office."
-          : "Select a cycle and office to check who has submitted."}
+        title="Submission Review"
+        description="Review submission status and mean scores by module for each office."
       >
         <label className="block w-full min-w-0 rounded-2xl border border-white/25 bg-white/10 p-4 text-sm font-semibold text-teal-50 sm:max-w-xs">
           Evaluation cycle
@@ -326,7 +302,7 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
                     >
                       <span className="block text-sm font-semibold">{target.name}</span>
                       <span className="mt-1 block text-xs text-slate-600">
-                        {[TARGET_TYPE_LABELS[target.target_type], targetSubtitle(target, isSuperAdmin)].filter(Boolean).join(" \u00b7 ")}
+                        {[TARGET_TYPE_LABELS[target.target_type], targetSubtitle(target)].filter(Boolean).join(" \u00b7 ")}
                       </span>
                     </button>
                   </li>
@@ -358,37 +334,33 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
             <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">Submission data is unavailable.</p>
           ) : (
             <div>
-              {isSuperAdmin && (
-                <>
-                  <dl aria-label="Office submission summary" className="grid grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-3 sm:px-6">
-                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                      <dt className="text-xs font-semibold text-slate-600">Submitted</dt>
-                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{submittedCount}</dd>
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                      <dt className="text-xs font-semibold text-slate-600">Valid</dt>
-                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{validCount}</dd>
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                      <dt className="text-xs font-semibold text-slate-600">Excluded</dt>
-                      <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{excludedCount}</dd>
-                    </div>
-                  </dl>
+              <dl aria-label="Office submission summary" className="grid grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-3 sm:px-6">
+                <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                  <dt className="text-xs font-semibold text-slate-600">Submitted</dt>
+                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{submittedCount}</dd>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                  <dt className="text-xs font-semibold text-slate-600">Valid</dt>
+                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{validCount}</dd>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                  <dt className="text-xs font-semibold text-slate-600">Excluded</dt>
+                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{excludedCount}</dd>
+                </div>
+              </dl>
 
-                  <ModuleMeanScores
-                    means={moduleMeans}
-                    eligibleCounts={moduleCounts}
-                    officePercentage={officePercentage}
-                    contributions={moduleContributions}
-                    availabilityMessage={moduleAvailability}
-                  />
-                </>
-              )}
+              <ModuleMeanScores
+                means={moduleMeans}
+                eligibleCounts={moduleCounts}
+                officePercentage={officePercentage}
+                contributions={moduleContributions}
+                availabilityMessage={moduleAvailability}
+              />
 
               {visibleRoster.length === 0 ? (
-                !isSuperAdmin || validCount > 0 ? (
+                validCount > 0 ? (
                   <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">
-                    {isSuperAdmin ? "No individual scores are available for this target." : "No evaluators are listed for this target."}
+                    No individual scores are available for this target.
                   </p>
                 ) : null
               ) : (
@@ -411,7 +383,7 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
                             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
                             {submitted ? "Submitted" : "Pending"}
                           </span>
-                          {isSuperAdmin && submitted && (
+                          {submitted && (
                             <span className="text-xs tabular-nums text-slate-700">Mean {scoreLabel(evaluator.mean_score)}</span>
                           )}
                         </div>

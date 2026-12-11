@@ -1,0 +1,16 @@
+export const announcementCategories = {
+  news: "News",
+  system_update: "System update",
+  feature_update: "Feature update",
+} as const;
+
+export type AnnouncementCategory = keyof typeof announcementCategories;
+
+export type Announcement = {
+  id: number;
+  title: string;
+  category: AnnouncementCategory;
+  body: string;
+  published_at: string | null;
+  files: { id: number; kind: "qr" | "attachment"; filename: string; size: number }[];
+};

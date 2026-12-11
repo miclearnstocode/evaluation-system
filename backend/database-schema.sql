@@ -419,3 +419,25 @@ SELECT t.id, t.target_type, t.target_ref_id, t.campus_id, t.is_central, t.active
 FROM targets t
 JOIN offices o
   ON t.target_type = 'office' AND t.office_id = o.id;
+
+CREATE TABLE announcements (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(180) NOT NULL,
+  category ENUM('news', 'system_update', 'feature_update') NOT NULL,
+  body TEXT NOT NULL,
+  published_at DATETIME NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_announcements_public (published_at, id)
+);
+
+CREATE TABLE announcement_files (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  announcement_id INT NOT NULL,
+  kind ENUM('qr', 'attachment') NOT NULL,
+  filename VARCHAR(180) NOT NULL,
+  media_type VARCHAR(40) NOT NULL,
+  content LONGBLOB NOT NULL,
+  KEY idx_announcement_files (announcement_id, id),
+  CONSTRAINT fk_announcement_file FOREIGN KEY (announcement_id)
+    REFERENCES announcements(id) ON DELETE CASCADE
+);

@@ -1032,47 +1032,7 @@ def office_standing():
 @bp.get("/api/admin/submissions")
 @require_role("admin")
 def list_submissions():
-    cycle_id = _positive_id(request.args.get("cycle_id"), "cycle_id")
-    target_id = _positive_id(request.args.get("target_id"), "target_id")
-    actor = request_user()
-    with connection() as conn:
-        cursor = conn.cursor(dictionary=True)
-        cycle = fetch_one(
-            cursor,
-            "SELECT id, status FROM eval_cycles WHERE id = %s",
-            (cycle_id,),
-        )
-        if not cycle or cycle["status"] not in {"open", "closed"}:
-            raise ApiError("Submissions are available only for open or closed cycles.", 409)
-        if not _load_cycle_target(cursor, cycle_id, target_id):
-            raise ApiError("Target not found in this cycle.", 404)
-
-        rows = fetch_all(
-            cursor,
-            "SELECT p.target_id IS NOT NULL AS submitted, u.id AS evaluator_id, "
-            "CONCAT_WS(' ', u.first_name, u.last_name) AS evaluator_name "
-            "FROM users u "
-            "LEFT JOIN participation p ON p.user_id = u.id AND p.cycle_id = %s AND p.target_id = %s "
-            "JOIN targets t ON t.id = %s "
-            "LEFT JOIN offices o ON t.office_id = o.id "
-            "WHERE u.role = 'evaluator' AND (p.user_id IS NOT NULL OR "
-            "(u.active = 1 AND (o.id IS NULL OR FIND_IN_SET(u.position_role, o.evaluator_roles)))) "
-            "ORDER BY p.user_id IS NULL, u.last_name, u.first_name",
-            (cycle_id, target_id, target_id),
-        )
-        items = [
-            {
-                "evaluator_id": row["evaluator_id"],
-                "evaluator_name": row["evaluator_name"],
-                "submitted": bool(row["submitted"]),
-            }
-            for row in rows
-        ]
-        _audit(cursor, actor, "view", "submission_list", f"{cycle_id}:{target_id}")
-        conn.commit()
-        cursor.close()
-
-    return jsonify(items=items)
+    raise ApiError("Admin submission review has been retired.", 410)
 
 
 @bp.patch("/api/admin/submissions/response-status")

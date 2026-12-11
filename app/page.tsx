@@ -70,7 +70,7 @@ export default function LoginPage() {
       <AuthBuilding />
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center px-4 py-4 sm:px-5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
           <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Image
               src="/capsu-logo.png"
@@ -82,6 +82,9 @@ export default function LoginPage() {
             <span className="min-w-0 text-sm font-semibold leading-tight tracking-tight text-[#1F3A5F] sm:text-base">
               CAPSU Evaluation System
             </span>
+          </Link>
+          <Link href="/announcements/" className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-100">
+            Announcements
           </Link>
         </div>
       </header>

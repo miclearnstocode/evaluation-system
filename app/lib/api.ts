@@ -2,20 +2,24 @@ type ApiResponse = {
   error?: string;
 };
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let response: Response;
+export function apiUrl(path: string): string {
   const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
   const localApiHost =
     typeof window !== "undefined" && window.location.hostname === "127.0.0.1" ? "127.0.0.1" : "localhost";
   const apiBaseUrl =
     configuredApiBaseUrl || (process.env.NODE_ENV === "development" ? `http://${localApiHost}:5000` : "");
+  return `${apiBaseUrl}${path}`;
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(apiUrl(path), {
       ...init,
       cache: "no-store",
       credentials: "include",
       headers: {
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...init.headers,
       },
     });

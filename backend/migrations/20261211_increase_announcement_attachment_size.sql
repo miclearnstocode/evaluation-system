@@ -1,0 +1,1 @@
+ALTER TABLE announcement_files MODIFY COLUMN content LONGBLOB NOT NULL;

@@ -34,18 +34,6 @@ const steps = [
     instruction: "Choose a cycle in the selector above, then use Participation by target to check completion counts for each office.",
   },
   {
-    href: "/admin/submissions",
-    target: '[aria-labelledby="review-targets-title"]',
-    title: "Review submissions by office",
-    instruction: "Choose a cycle, then select an office in the highlighted list to see its evaluator responses.",
-  },
-  {
-    href: "/admin/submissions",
-    target: '[aria-labelledby="review-office-title"]',
-    title: "Check evaluator participation",
-    instruction: "Select a cycle and office to see which evaluators have submitted.",
-  },
-  {
     href: "/admin/audit-log",
     target: 'section[aria-labelledby="audit-history-title"]',
     title: "Check recent activity",

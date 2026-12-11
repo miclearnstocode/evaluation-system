@@ -526,63 +526,17 @@ class AdminResultsTests(unittest.TestCase):
         self.assertIn("t.office_head_name", fetch_all.call_args.args[1])
         self.assertEqual(response.get_json(), {"cycles": [{**cycle, "target_ids": [9]}], "targets": [target]})
 
-    def test_admin_submissions_includes_evaluator_names_without_scores(self):
+    def test_admin_submission_review_does_not_expose_a_roster(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
-        connection = ResultsConnection()
-        rows = [
-            {
-                "submitted": 1,
-                "response_enabled": 1,
-                "evaluator_id": 7,
-                "evaluator_name": "Private Evaluator",
-            },
-            {
-                "submitted": 0,
-                "response_enabled": None,
-                "evaluator_id": 8,
-                "evaluator_name": "Another Evaluator",
-            },
-            {
-                "submitted": 1,
-                "response_enabled": 0,
-                "evaluator_id": 9,
-                "evaluator_name": "Excluded Evaluator",
-            },
-        ]
-
-        @contextmanager
-        def fake_connection(*args):
-            yield connection
-
         with patch("backend.core._current_user", return_value={"id": 1, "role": "admin"}), patch(
-            "backend.routes.admin.connection", fake_connection
-        ), patch(
-            "backend.routes.admin.fetch_one",
-            return_value={"id": 3, "status": "open", "survey_id": 4},
-        ), patch(
-            "backend.routes.admin._load_cycle_target", return_value={"target_name": "Office Alpha"}
-        ), patch("backend.routes.admin.fetch_all", return_value=rows) as fetch_all:
+            "backend.routes.admin.connection"
+        ) as connection:
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
             response = client.get("/api/admin/submissions?cycle_id=3&target_id=9")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {
-            "items": [
-                {"evaluator_id": 7, "evaluator_name": "Private Evaluator", "submitted": True},
-                {"evaluator_id": 8, "evaluator_name": "Another Evaluator", "submitted": False},
-                {"evaluator_id": 9, "evaluator_name": "Excluded Evaluator", "submitted": True},
-            ],
-        })
-        query = fetch_all.call_args.args[1]
-        fetch_all.assert_called_once()
-        self.assertNotIn("evaluator_response_scores", query)
-        selected_columns = query.split("FROM users", 1)[0]
-        self.assertIn("CONCAT_WS(' ', u.first_name, u.last_name)", selected_columns)
-        for private_field in ("email", "submitted_at", "user_id", "submission_token", "total_score"):
-            self.assertNotIn(private_field, selected_columns)
-        self.assertIn("ORDER BY p.user_id IS NULL, u.last_name, u.first_name", query)
+        self.assertEqual(response.status_code, 410)
+        connection.assert_not_called()
 
     def test_admin_cannot_toggle_response_by_evaluator_account(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})

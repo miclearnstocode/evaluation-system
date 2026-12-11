@@ -68,7 +68,7 @@ Administrators can view office-level mean scores only. Super administrators can 
 - `GET/POST /api/admin/cycles` plus rule, open, and close actions
 - `GET /api/evaluator/targets`, `GET /api/evaluator/targets/{id}/form`
 - `POST /api/evaluator/submit` (final; response body and user are not logged)
-- `GET /api/admin/participation`, `/submissions`, `/results`, `/comments`, `/audit-log`
+- `GET /api/admin/participation`, `/results`, `/comments`, `/audit-log`
 - `POST /api/admin/submissions/review` (super admin only, takes an independent response ID)
 - `POST /api/admin/comments/{id}/moderate`
 

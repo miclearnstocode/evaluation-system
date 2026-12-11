@@ -12,12 +12,14 @@ if __package__:
     from .core import *
     from .response_crypto import response_key
     from .routes.admin import bp as admin_bp
+    from .routes.announcements import bp as announcements_bp
     from .routes.auth import bp as auth_bp
     from .routes.evaluator import bp as evaluator_bp
 else:
     from core import *
     from response_crypto import response_key
     from routes.admin import bp as admin_bp
+    from routes.announcements import bp as announcements_bp
     from routes.auth import bp as auth_bp
     from routes.evaluator import bp as evaluator_bp
 
@@ -148,6 +150,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(announcements_bp)
     app.register_blueprint(evaluator_bp)
     return app
 

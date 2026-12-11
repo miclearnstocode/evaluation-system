@@ -20,10 +20,9 @@ const navigationGroups = [
     label: "Evaluations",
     links: [
       ["Participation", "/admin/participation"],
-      ["Review Submissions", "/admin/submissions"],
     ],
   },
-  { label: "System", links: [["Audit Log", "/admin/audit-log"]] },
+  { label: "System", links: [["Announcements", "/admin/announcements"], ["Audit Log", "/admin/audit-log"]] },
   { label: "Help", links: [["Tutorial", "/admin/tutorial"]] },
 ] as const;
 
