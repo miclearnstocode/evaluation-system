@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from cryptography.exceptions import InvalidTag
+from secrets import token_hex
 from flask import Blueprint
 
 if __package__ and "." in __package__:
     from ..core import *
-    from ..response_crypto import response_link, seal, unseal
+    from ..response_crypto import seal
     from ..scoring import DEFAULT_MIN_COMPLETION_PCT, calculate_response_scores
 else:
     from core import *
-    from response_crypto import response_link, seal, unseal
+    from response_crypto import seal
     from scoring import DEFAULT_MIN_COMPLETION_PCT, calculate_response_scores
 
 bp = Blueprint("evaluator_api", __name__)
@@ -257,119 +257,7 @@ def _receipt_scores(score_data):
 @bp.get("/api/evaluator/submissions")
 @require_role("evaluator")
 def evaluator_submission():
-    cycle_id = _positive_id(request.args.get("cycle_id"), "cycle_id")
-    target_id = _positive_id(request.args.get("target_id"), "target_id")
-    user = request_user()
-    with connection("submit") as conn:
-        cursor = conn.cursor(dictionary=True)
-        submission = fetch_one(
-            cursor,
-            "SELECT p.submission_token, c.survey_id, c.min_completion_pct, "
-            "c.title AS cycle_name, s.title AS survey_title "
-            "FROM participation p "
-            "JOIN eval_cycles c ON c.id = p.cycle_id "
-            "JOIN surveys s ON s.id = c.survey_id "
-            "WHERE p.user_id = %s AND p.cycle_id = %s AND p.target_id = %s",
-            (user["id"], cycle_id, target_id),
-        )
-        if not submission:
-            raise ApiError("Evaluation not found.", 404)
-        target = _load_evaluator_target(cursor, target_id)
-        if not target:
-            raise ApiError("Evaluation not found.", 404)
-        answers = fetch_all(
-            cursor,
-            "SELECT ea.question_id, ea.answer_payload, q.prompt AS question, "
-            "q.question_type AS question_type, q.section_id, sec.title AS section_title, "
-            "sec.sort_order AS section_sort_order, q.sort_order AS question_sort_order "
-            "FROM evaluator_answers ea "
-            "JOIN questions q ON q.id = ea.question_id "
-            "JOIN sections sec ON sec.id = q.section_id "
-            "WHERE ea.submission_token = %s AND ea.cycle_id = %s AND ea.target_id = %s "
-            "ORDER BY sec.sort_order, sec.id, q.sort_order, q.id",
-            (response_link(submission["submission_token"]), cycle_id, target_id),
-        )
-        readable_answers = []
-        unreadable_answers = 0
-        for answer in answers:
-            try:
-                answer["value"] = unseal("answer", answer["answer_payload"])["value"]
-            except (InvalidTag, ValueError, TypeError, AttributeError, KeyError):
-                unreadable_answers += 1
-                continue
-            readable_answers.append(answer)
-        answers = readable_answers
-        survey = _load_survey(cursor, submission["survey_id"], include_scoring=True)
-        scores = _receipt_scores(calculate_response_scores(
-            survey["sections"], [(row["question_id"], row["value"]) for row in answers],
-            submission.get("min_completion_pct", DEFAULT_MIN_COMPLETION_PCT),
-        ))
-        choice_question_ids = sorted(
-            {
-                answer["question_id"]
-                for answer in answers
-                if answer["question_type"] in {"single_choice", "multi_choice"}
-            }
-        )
-        option_labels = {}
-        if choice_question_ids:
-            placeholders = ", ".join(["%s"] * len(choice_question_ids))
-            options = fetch_all(
-                cursor,
-                "SELECT id, question_id, option_text FROM question_options "
-                f"WHERE question_id IN ({placeholders})",
-                tuple(choice_question_ids),
-            )
-            option_labels = {
-                (option["question_id"], option["id"]): option["option_text"]
-                for option in options
-            }
-
-        sections = []
-        sections_by_id = {}
-        for answer in answers:
-            value = answer["value"]
-            question_type = answer["question_type"]
-            question_id = answer["question_id"]
-            if question_type == "single_choice":
-                value = option_labels.get((question_id, value), str(value))
-            elif question_type == "multi_choice":
-                value = [
-                    option_labels.get((question_id, option_id), str(option_id))
-                    for option_id in value
-                ]
-            elif question_type == "yes_no":
-                value = "Yes" if value else "No"
-
-            section = sections_by_id.get(answer["section_id"])
-            if section is None:
-                section = {
-                    "id": answer["section_id"],
-                    "title": answer["section_title"],
-                    "answers": [],
-                }
-                sections_by_id[answer["section_id"]] = section
-                sections.append(section)
-            section["answers"].append(
-                {
-                    "question_id": question_id,
-                    "question": answer["question"],
-                    "answer": value,
-                }
-            )
-        cursor.close()
-    return jsonify(
-        cycle_id=cycle_id,
-        cycle_name=submission["cycle_name"],
-        target_id=target_id,
-        target_name=target["target_name"],
-        campus_name=target["campus_name"],
-        is_central=target["is_central"],
-        survey_title=submission["survey_title"],
-        scores=scores,
-        sections=sections,
-        warnings={"unreadable_answers": unreadable_answers},
-    )
+    raise ApiError("Submitted answers are stored separately from evaluator accounts.", 410)
 
 
 @bp.get("/api/evaluator/targets/<int:target_id>/form")
@@ -394,7 +282,7 @@ def evaluator_form(target_id: int):
             raise _target_access_error(user, target)
         previous = fetch_one(
             cursor,
-            "SELECT id FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
+            "SELECT 1 FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
             (user["id"], cycle_id, target_id),
         )
         if previous:
@@ -442,7 +330,7 @@ def submit_evaluation():
                 raise _target_access_error(user, target)
             existing = fetch_one(
                 cursor,
-                "SELECT id FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
+                "SELECT 1 FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
                 (user["id"], cycle_id, target_id),
             )
             if existing:
@@ -467,16 +355,15 @@ def submit_evaluation():
             score_data = calculate_response_scores(
                 survey["sections"], individual_answers, cycle.get("min_completion_pct", DEFAULT_MIN_COMPLETION_PCT),
             )
-            submission_token = str(uuid.uuid4())
             stage = "participation"
             cursor.execute(
                 "INSERT INTO participation "
-                "(submission_token, user_id, cycle_id, target_id) "
-                "VALUES (%s, %s, %s, %s)",
-                (submission_token, user["id"], cycle_id, target_id),
+                "(user_id, cycle_id, target_id) "
+                "VALUES (%s, %s, %s)",
+                (user["id"], cycle_id, target_id),
             )
             response_id = str(uuid.uuid4())
-            link = response_link(submission_token)
+            link = token_hex(32)
             scores = _receipt_scores(score_data)
             cursor.execute(
                 "INSERT INTO evaluator_response_scores "

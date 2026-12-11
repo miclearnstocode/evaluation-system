@@ -41,9 +41,9 @@ const steps = [
   {
     href: "/evaluation",
     target: "#submitted-evaluations-title",
-    title: "Review submitted answers",
+    title: "Check submission status",
     allowBack: false,
-    instruction: "After submitting, return to My Evaluations. Find the office under Submitted evaluations and tap View answers to review your responses by module.",
+    instruction: "After submitting, return to My Evaluations. Find the office under Submitted evaluations to confirm it is marked as submitted.",
   },
 ] as const;
 

@@ -5,7 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from backend.app import create_app
-from backend.response_crypto import response_link, seal, unseal
+from backend.response_crypto import seal, unseal
 
 
 class SubmissionCursor:
@@ -158,14 +158,13 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
         self.assertTrue(all(len(answer) == 6 for answer in answer_insert))
         with app.app_context():
             self.assertEqual([unseal("answer", answer[5])["score"] for answer in answer_insert], [8.0, 2.5, 3.0])
-        participation_token = next(
-            parameters[0]
-            for query, parameters in queries
-            if "INSERT INTO participation" in query
+        participation_insert = next(
+            parameters for query, parameters in queries if "INSERT INTO participation" in query
         )
-        self.assertNotEqual(score_insert[1], participation_token)
-        with app.app_context():
-            self.assertEqual(score_insert[1], response_link(participation_token))
+        self.assertEqual(participation_insert, (7, 3, 9))
+        self.assertRegex(score_insert[1], r"^[0-9a-f]{64}$")
+        self.assertNotIn(score_insert[0], participation_insert)
+        self.assertNotIn(score_insert[1], participation_insert)
         self.assertTrue(all(answer[0] == score_insert[1] for answer in answer_insert))
         self.assertTrue(
             any("INSERT IGNORE INTO cycle_targets" in query for query, _ in queries)
@@ -554,167 +553,14 @@ class EvaluationTargetAccessTests(unittest.TestCase):
 
 
 class EvaluationSubmissionReviewTests(unittest.TestCase):
-    def setUp(self):
-        self.app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
-        self.connection = SubmissionConnection()
-        self.user = {"id": 7, "role": "evaluator"}
-
-    def _encrypt(self, field, value):
-        with self.app.app_context():
-            return seal(field, value)
-
-    @contextmanager
-    def fake_connection(self, *args):
-        yield self.connection
-
-    def authenticated_client(self):
-        client = self.app.test_client()
+    def test_account_based_answer_lookup_is_disabled(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        client = app.test_client()
         with client.session_transaction() as session:
-            session["user_id"] = self.user["id"]
-        return client
-
-    def test_evaluator_can_view_their_own_submission_answers(self):
-        answers = [
-            {
-                "question_id": 1,
-                "answer_payload": self._encrypt("answer", {"value": 4, "score": None}),
-                "question": "Rate the service",
-                "question_type": "scale",
-                "section_id": 10,
-                "section_title": "Service",
-            },
-            {
-                "question_id": 2,
-                "answer_payload": self._encrypt("answer", {"value": 21, "score": None}),
-                "question": "Choose one",
-                "question_type": "single_choice",
-                "section_id": 10,
-                "section_title": "Service",
-            },
-            {
-                "question_id": 3,
-                "answer_payload": self._encrypt("answer", {"value": [31, 32], "score": None}),
-                "question": "Choose all that apply",
-                "question_type": "multi_choice",
-                "section_id": 10,
-                "section_title": "Service",
-            },
-            {
-                "question_id": 4,
-                "answer_payload": self._encrypt("answer", {"value": False, "score": None}),
-                "question": "Would you recommend this office?",
-                "question_type": "yes_no",
-                "section_id": 20,
-                "section_title": "Support",
-            },
-        ]
-        options = [
-            {"id": 21, "question_id": 2, "option_text": "Helpful"},
-            {"id": 31, "question_id": 3, "option_text": "Timely"},
-            {"id": 32, "question_id": 3, "option_text": "Clear"},
-        ]
-        survey = {"sections": [
-            {"id": 10, "title": "Service", "questions": [
-                {"id": 1, "type": "scale", "score_weight": 1},
-                {"id": 2, "type": "single_choice", "options": [{"id": 21, "label": "Helpful", "points": 2}]},
-                {"id": 3, "type": "multi_choice", "options": [
-                    {"id": 31, "label": "Timely", "points": 1}, {"id": 32, "label": "Clear", "points": 3},
-                ]},
-            ]},
-            {"id": 20, "title": "Support", "questions": [{"id": 4, "type": "yes_no"}]},
-        ]}
-        with patch("backend.core._current_user", return_value=self.user), patch(
-            "backend.routes.evaluator.connection", self.fake_connection
-        ), patch(
-            "backend.routes.evaluator.fetch_one",
-            return_value={
-                "submission_token": "own-submission", "survey_id": 4,
-                "cycle_name": "Current cycle", "survey_title": "Service survey",
-            },
-        ) as fetch_one, patch(
-            "backend.routes.evaluator._load_evaluator_target",
-            return_value={
-                "target_name": "Office Alpha",
-                "campus_name": "Remote Campus",
-                "is_central": 0,
-            },
-        ), patch(
-            "backend.routes.evaluator.fetch_all", side_effect=[answers, options]
-        ) as fetch_all, patch("backend.routes.evaluator._load_survey", return_value=survey):
-            response = self.authenticated_client().get(
-                "/api/evaluator/submissions?cycle_id=3&target_id=9"
-            )
-
-        self.assertEqual(response.status_code, 200)
-        data = response.get_json()
-        self.assertEqual(data["target_name"], "Office Alpha")
-        self.assertEqual(
-            data["scores"],
-            {
-                "total_score": 10.0,
-                "mean_score": 2.5,
-                "section_count": 2,
-                "section_scores": [
-                    {"section_id": 10, "title": "Service", "score": 3.33},
-                    {"section_id": 20, "title": "Support", "score": 0.0},
-                ],
-            },
-        )
-        self.assertEqual(
-            data["sections"],
-            [
-                {
-                    "id": 10,
-                    "title": "Service",
-                    "answers": [
-                        {"question_id": 1, "question": "Rate the service", "answer": 4},
-                        {"question_id": 2, "question": "Choose one", "answer": "Helpful"},
-                        {
-                            "question_id": 3,
-                            "question": "Choose all that apply",
-                            "answer": ["Timely", "Clear"],
-                        },
-                    ],
-                },
-                {
-                    "id": 20,
-                    "title": "Support",
-                    "answers": [
-                        {
-                            "question_id": 4,
-                            "question": "Would you recommend this office?",
-                            "answer": "No",
-                        }
-                    ],
-                },
-            ],
-        )
-        self.assertEqual(
-            fetch_one.call_args_list[0].args[2],
-            (self.user["id"], 3, 9),
-        )
-        fetch_one.assert_called_once()
-        with self.app.app_context():
-            expected_link = response_link("own-submission")
-        self.assertEqual(
-            fetch_all.call_args_list[0].args[2],
-            (expected_link, 3, 9),
-        )
-
-    def test_evaluator_cannot_view_another_users_submission(self):
-        with patch("backend.core._current_user", return_value=self.user), patch(
-            "backend.routes.evaluator.connection", self.fake_connection
-        ), patch("backend.routes.evaluator.fetch_one", return_value=None), patch(
-            "backend.routes.evaluator.fetch_all"
-        ) as fetch_all:
-            response = self.authenticated_client().get(
-                "/api/evaluator/submissions?cycle_id=3&target_id=9"
-            )
-
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.get_json()["error"], "Evaluation not found.")
-        fetch_all.assert_not_called()
-
-
-if __name__ == "__main__":
-    unittest.main()
+            session["user_id"] = 7
+        with patch("backend.core._current_user", return_value={"id": 7, "role": "evaluator"}), patch(
+            "backend.routes.evaluator.connection"
+        ) as connection:
+            response = client.get("/api/evaluator/submissions?cycle_id=3&target_id=9")
+        self.assertEqual(response.status_code, 410)
+        connection.assert_not_called()

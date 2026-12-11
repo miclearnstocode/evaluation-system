@@ -173,12 +173,6 @@ export default function MyEvaluationsPage() {
     router.push(`/evaluation/registrar/?${params}`);
   }
 
-  function viewSubmittedEvaluation(evaluation: Evaluation) {
-    if (!evaluation.submitted) return;
-    closeTargetDialog();
-    router.push(`/evaluation/summary?targetId=${evaluation.target_id}&cycleId=${evaluation.cycle_id}`);
-  }
-
   const readyCount = evaluations.filter(evaluation => !evaluation.submitted && evaluation.cycle_id !== null).length;
   const listboxId = "target-listbox";
   const activeOptionId = open && filteredEvaluations[activeIndex] ? `target-option-${activeIndex}` : undefined;
@@ -198,7 +192,7 @@ export default function MyEvaluationsPage() {
             <div>
               <h1 id="evaluations-title" className="text-3xl font-bold tracking-tight sm:text-4xl">My Evaluations</h1>
               <p className="mt-3 max-w-lg text-sm leading-6 text-teal-50/90 sm:text-base">
-                Find an eligible office to evaluate or review your submitted answers.
+                Find an eligible office to evaluate or check which evaluations you submitted.
               </p>
               <div className="mt-4">
                 <StartWalkthroughButton label="How to evaluate" />
@@ -398,14 +392,6 @@ export default function MyEvaluationsPage() {
                         <p className="wrap-anywhere text-xs font-medium text-slate-600">
                           {[evaluation.office_head_name, locationOf(evaluation)].filter(Boolean).join(" · ")}
                         </p>
-                        <button
-                          type="button"
-                          aria-label={`View answers for ${evaluation.target_name}`}
-                          onClick={() => viewSubmittedEvaluation(evaluation)}
-                          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-teal-100 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800 transition hover:border-teal-300 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-                        >
-                          View answers <span aria-hidden="true">→</span>
-                        </button>
                       </div>
                     </li>
                   ))}
@@ -464,12 +450,12 @@ export default function MyEvaluationsPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={selected.cycle_id === null && !selected.submitted}
-                  onClick={selected.submitted ? () => viewSubmittedEvaluation(selected) : startSelectedEvaluation}
+                  disabled={selected.submitted || selected.cycle_id === null}
+                  onClick={startSelectedEvaluation}
                   className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-60 ${guideStartingEvaluation && !selected.submitted && selected.cycle_id !== null ? "ring-2 ring-teal-500 ring-offset-2" : ""}`}
                 >
-                  {selected.submitted ? "View answers" : selected.cycle_id === null ? "No open cycle" : "Start evaluation"}
-                  {(selected.submitted || selected.cycle_id !== null) && <span aria-hidden="true">→</span>}
+                  {selected.submitted ? "Submitted" : selected.cycle_id === null ? "No open cycle" : "Start evaluation"}
+                  {(!selected.submitted && selected.cycle_id !== null) && <span aria-hidden="true">→</span>}
                 </button>
               </div>
             </div>

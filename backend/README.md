@@ -59,7 +59,7 @@ Administrators can view office-level mean scores only. Super administrators can 
 - `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`
 - `GET /api/auth/registration-options`, `POST /api/auth/register`
 - `GET/POST/PATCH /api/admin/campuses`, `/offices`, `/administrators`
-- `GET/POST/PATCH /api/admin/users`, `DELETE /api/admin/users/{id}` (evaluator accounts only; retracts their submissions)
+- `GET/POST/PATCH /api/admin/users`, `DELETE /api/admin/users/{id}` (evaluator accounts only; retains unlinked responses)
 - Admin accounts manage campuses, offices, users, surveys, cycles, participation, comments, and audit records.
 - `GET /api/admin/standing` (aggregate mean for admins; section and evaluator means for super admins)
 - Super-admin accounts are results-only: `/super_admin/standing` and `/super_admin/results`.
@@ -69,23 +69,23 @@ Administrators can view office-level mean scores only. Super administrators can 
 - `GET /api/evaluator/targets`, `GET /api/evaluator/targets/{id}/form`
 - `POST /api/evaluator/submit` (final; response body and user are not logged)
 - `GET /api/admin/participation`, `/submissions`, `/results`, `/comments`, `/audit-log`
-- `PATCH /api/admin/submissions/response-status` enables or excludes a submitted evaluator response from the submission review score means
-- `POST /api/admin/submissions/review`, `DELETE /api/admin/submissions`
+- `POST /api/admin/submissions/review` (super admin only, takes an independent response ID)
 - `POST /api/admin/comments/{id}/moderate`
 
 Management endpoints require the `admin` role. The `super_admin` role can access only office standing and detailed results; it cannot manage system configuration or submissions.
 
 ## Production privacy and database permissions
 
-The backend encrypts answer values, selected choices, individual and section scores, and comment bodies with AES-256-GCM before writing them to MySQL. The participation ledger stores the evaluator account and a random submission token. Response tables store a keyed HMAC of that token. Results reconstruct choice distributions in the application. Participation, response counts, cycle and target IDs, and moderation status remain queryable metadata. Authorized API routes still decrypt content for evaluator history, super-admin results, and comment moderation.
+The backend encrypts answers, scores, and comments with AES-256-GCM before saving them. Participation records only account, cycle, and target for duplicate prevention and submission status. Response tables use a random 256-bit grouping identifier generated independently of the account. Reporting groups answers and comments by that identifier. The application cannot look up an answer by evaluator account.
 
 ### Deployment
 
 1. Generate a random key with `python -c "from secrets import token_urlsafe; print(token_urlsafe(32))"`. Set the result as `SUBMISSION_DATA_KEY` in the backend environment. Use the same key on all API instances serving the same database, and store a secure copy separately from database backups. Flask's `SECRET_KEY` remains dedicated to sessions.
-2. For a new database, import the updated `database-schema.sql`. For an existing database, take the API and any other response writers offline, back up the database, apply any pending schema migrations, then run `python -m backend.migrate_response_encryption` from the repo root with the API's database and key settings. For production, set `APP_ENV=production` for this command as well.
-3. Start the updated API after the migration succeeds. Verify evaluator history, super-admin results, and comment moderation before reopening writes. Secure pre-migration backups, database logs, replicas and snapshots according to their plaintext contents. Keep the response key stable. Replacing or losing it makes existing ciphertext unreadable and breaks response lookups.
+2. For a new database, import the updated `database-schema.sql`. For an existing database, stop the API and any other response writers, take a restricted backup, and apply the earlier pending migrations. If responses have not yet been encrypted, run `python -m backend.migrate_response_encryption` from the repo root with the API's database and key settings. For production, set `APP_ENV=production` for this command as well.
+3. On an existing database with encrypted responses, run `APP_ENV=production python -m backend.migrate_unlink_evaluator_responses` from the repository root using the backend virtual environment. The script generates random identifiers in Python, rotates the identifiers shared by encrypted responses, and removes the participation token and timestamp. It preserves the encrypted content and submitted status. Run it before starting the updated API.
+4. Verify submission status, duplicate prevention, super-admin results, and comment moderation. Keep the encryption key stable. Restrict pre-migration backups, logs, replicas, and snapshots because historical copies may still contain identity links. Small groups and identifying details in comments can still allow someone to infer identity.
 
-The admin database account needs the permissions required by admin endpoints, including participation-token listing/deletion and answer/comment review. Restrict direct database access because the token can link a submission back to a participation row. The submit account needs setup-table reads and write access for `cycle_targets`, participation, answers, scores, tallies, counts, and comments. Evaluator targets are loaded from each user's `member` rows in `user_office_assignments`, with display details from `target_catalog`; when an evaluation is submitted, its target is linked to that cycle so administrative reporting includes it. Configure these separately with `ADMIN_DB_*` and `SUBMIT_DB_*`.
+The admin database account needs the permissions required by admin endpoints, including participation reports and answer/comment review. The submit account needs setup-table reads and write access for `cycle_targets`, participation, answers, scores, tallies, counts, and comments. Evaluator targets are loaded from each user's `member` rows in `user_office_assignments`, with display details from `target_catalog`; when an evaluation is submitted, its target is linked to that cycle so administrative reporting includes it. Configure these separately with `ADMIN_DB_*` and `SUBMIT_DB_*`.
 
 Survey scoring is configurable: scale/rating and Yes answers use the selected value multiplied by the question weight; choice questions use configured option points; text answers are unscored. Section scores are summed for the total, and the mean is the total divided by the number of sections.
 

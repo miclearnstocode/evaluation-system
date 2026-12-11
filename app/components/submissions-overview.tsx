@@ -155,8 +155,6 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
   const [moduleMeans, setModuleMeans] = useState<ModuleMeans>({});
   const [moduleCounts, setModuleCounts] = useState<ModuleCounts>({});
   const [releaseDetails, setReleaseDetails] = useState<ReleaseDetails>({});
-  const [submissionRevision, setSubmissionRevision] = useState(0);
-  const [updatingEvaluatorId, setUpdatingEvaluatorId] = useState<number | null>(null);
   
   const [loadedSubmissionKey, setLoadedSubmissionKey] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -195,7 +193,7 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
 
   const selectedCycle = cycles.find((cycle) => String(cycle.id) === cycleId);
   const availableTargets = targets.filter((target) => selectedCycle?.target_ids.includes(target.id));
-  const submissionRequestKey = `${cycleId}:${targetId}:${submissionRevision}`;
+  const submissionRequestKey = `${cycleId}:${targetId}`;
   const loadingSubmissions = Boolean(cycleId && targetId) && loadedSubmissionKey !== submissionRequestKey;
 
   useEffect(() => {
@@ -236,32 +234,11 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
     setLoadedSubmissionKey("");
   }
 
-  async function toggleEvaluatorResponse(evaluatorId: number, enabled: boolean) {
-    setError("");
-    setUpdatingEvaluatorId(evaluatorId);
-    try {
-      await apiFetch("/api/admin/submissions/response-status", {
-        method: "PATCH",
-        body: JSON.stringify({
-          cycle_id: Number(cycleId),
-          target_id: Number(targetId),
-          evaluator_id: evaluatorId,
-          enabled,
-        }),
-      });
-      setSubmissionRevision(revision => revision + 1);
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "The evaluator response could not be updated.");
-    } finally {
-      setUpdatingEvaluatorId(null);
-    }
-  }
-
   const currentTarget = availableTargets.find((target) => String(target.id) === targetId);
   const currentTargetSubtitle = currentTarget && targetSubtitle(currentTarget, isSuperAdmin);
   const roster: RosterEntry[] = evaluators.map((evaluator, index) => {
     const number = evaluator.evaluator_number ?? index + 1;
-    const name = isSuperAdmin ? `Evaluator ${number}` : evaluator.evaluator_name?.trim() || `Evaluator ${number}`;
+    const name = isSuperAdmin ? `Response ${number}` : evaluator.evaluator_name?.trim() || `Evaluator ${number}`;
     return {
       evaluator,
       id: !isSuperAdmin && evaluator.evaluator_id !== undefined ? evaluator.evaluator_id : number,
@@ -288,7 +265,7 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
         title={isSuperAdmin ? "Submission Review" : "Review Submissions"}
         description={isSuperAdmin
           ? "Review submission status and mean scores by module for each office."
-          : "Select a cycle and office to enable or disable evaluator responses."}
+          : "Select a cycle and office to check who has submitted."}
       >
         <label className="block w-full min-w-0 rounded-2xl border border-white/25 bg-white/10 p-4 text-sm font-semibold text-teal-50 sm:max-w-xs">
           Evaluation cycle
@@ -434,31 +411,8 @@ export function SubmissionsOverview({ audience = "admin" }: { audience?: "admin"
                             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
                             {submitted ? "Submitted" : "Pending"}
                           </span>
-                          {submitted && (
-                            <span className="text-xs text-slate-700 tabular-nums">
-                              {evaluator.response_enabled ? "Included in mean" : "Excluded from mean"}
-                              {isSuperAdmin && evaluator.response_enabled && (
-                                <> {" · "} Total {scoreLabel(evaluator.total_score)} {" · "} Mean {scoreLabel(evaluator.mean_score)}</>
-                              )}
-                            </span>
-                          )}
-                          {submitted && !isSuperAdmin && evaluator.evaluator_id !== undefined && (
-                            <button
-                              type="button"
-                              onClick={() => toggleEvaluatorResponse(id, !evaluator.response_enabled)}
-                              disabled={loadingSubmissions || updatingEvaluatorId !== null}
-                              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-wait disabled:opacity-60 ${
-                                evaluator.response_enabled
-                                  ? "border-rose-200 text-rose-700 hover:bg-rose-50"
-                                  : "border-teal-200 text-teal-800 hover:bg-teal-50"
-                              }`}
-                            >
-                              {updatingEvaluatorId === id
-                                ? "Saving…"
-                                : evaluator.response_enabled
-                                  ? "Disable response"
-                                  : "Enable response"}
-                            </button>
+                          {isSuperAdmin && submitted && (
+                            <span className="text-xs tabular-nums text-slate-700">Mean {scoreLabel(evaluator.mean_score)}</span>
                           )}
                         </div>
                       </li>

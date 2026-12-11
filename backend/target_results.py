@@ -93,7 +93,7 @@ def compute_target_results(
     envelopes = fetch_all(
         cursor,
         "SELECT score_link_token AS submission_token FROM evaluator_response_scores "
-        "WHERE cycle_id = %s AND target_id = %s",
+        "WHERE cycle_id = %s AND target_id = %s ORDER BY score_link_token",
         scope,
     )
     responses = defaultdict(Response, {

@@ -864,7 +864,7 @@ class RegistrationFlowTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             _insert_all_cycle_targets(cursor, 9)
 
-    def test_admin_delete_calls_private_account_cleanup_without_reading_responses(self):
+    def test_admin_delete_preserves_unlinked_responses(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = AdminConnection()
 
@@ -878,25 +878,14 @@ class RegistrationFlowTests(unittest.TestCase):
 
         with patch("backend.core.connection", fake_connection), patch(
             "backend.routes.admin.connection", fake_connection
-        ), patch(
-            "backend.routes.admin.fetch_all",
-            return_value=[{"submission_token": "123e4567-e89b-12d3-a456-426614174000"}],
-        ) as fetch_submissions, patch(
-            "backend.routes.admin._retract_submission"
-        ) as retract:
+        ):
             response = client.delete("/api/admin/users/7")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {"status": "deleted"})
-        self.assertTrue(any("DELETE FROM users" in query for query, _ in connection.db_cursor.executed))
-        fetch_submissions.assert_called_once()
-        self.assertIn(
-            "SELECT submission_token FROM participation WHERE user_id = %s FOR UPDATE",
-            fetch_submissions.call_args.args[1],
-        )
-        retract.assert_called_once_with(
-            connection.db_cursor, "123e4567-e89b-12d3-a456-426614174000"
-        )
+        queries = [query for query, _ in connection.db_cursor.executed]
+        self.assertTrue(any("DELETE FROM users" in query for query in queries))
+        for table in ("participation", "evaluator_answers", "comments", "evaluator_response_scores"):
+            self.assertFalse(any(table in query for query in queries))
 
     def test_admin_cannot_delete_another_admin_account(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})

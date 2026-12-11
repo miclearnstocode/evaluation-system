@@ -70,7 +70,7 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 | `rde_directors` | Research, Development, and Extension director targets. |
 | `rde_center_directors` | Director targets for individual RDE centers. |
 | `targets` | Common evaluation target registry. A target points to exactly one of the six target-specific tables, with optional campus, central, and active flags, and an optional `office_head_name` holding the name of the designated office head being evaluated (for example, `Dr. Leo Andrew B. Biclar`; officers-in-charge are stored with an `(OIC)` suffix). The name is plain text, not a link to a user account, and one person can head more than one office. Cycles, assignments, participation, and aggregate results reference it. |
-| `users` | Super-admin, admin, and evaluator accounts, authentication, campus, registration role, service range, and active status. Admin accounts manage the system and evaluator response inclusion. Super admins are results-only and can access evaluator-level means and detailed results, but cannot manage system configuration or submissions. |
+| `users` | Super-admin, admin, and evaluator accounts, authentication, campus, registration role, service range, and active status. Admin accounts manage the system and monitor participation. Super admins are results-only and can access evaluator-level means and detailed results, but cannot manage system configuration or submissions. |
 | `user_office_assignments` | Many-to-many links between users and targets, with `head` or `member` assignment role. Registration stores selected office/unit memberships as `member` rows; evaluator target listings and submission endpoints use those rows to restrict evaluable offices/units. |
 
 ### Surveys and evaluation setup
@@ -89,11 +89,11 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 
 | Table | Purpose and connections |
 |---|---|
-| `participation` | Identity/participation ledger. One row per user, cycle, and target, with a unique random submission token and a `response_enabled` flag controlling whether a submitted response contributes to score means. |
-| `evaluator_answers` | Encrypted per-question answer values and optional scores, grouped by response ID. A keyed lookup token supports application-side review and deletion. |
-| `comments` | Encrypted free-text body and a queryable moderation status, linked to a question and keyed lookup token. |
+| `participation` | Identity/participation ledger. One row per user, cycle, and target, with no stored response identifier or submission timestamp. |
+| `evaluator_answers` | Encrypted per-question answer values and optional scores, grouped by response ID. A random identifier groups rows for reporting. |
+| `comments` | Encrypted free-text body and a queryable moderation status, linked to a question and the random response grouping identifier. |
 | `response_counts` | Aggregate submission totals by cycle and target. |
-| `evaluator_response_scores` | Encrypted total, mean, and per-section scores grouped by response ID. Its keyed lookup token supports application-side review and deletion. |
+| `evaluator_response_scores` | Encrypted total, mean, and per-section scores grouped by response ID. The random grouping identifier joins scores to answers and comments. |
 | `admin_audit_log` | Administrative actions and timestamps, linked to the acting admin account. |
 
 ## Views
@@ -105,12 +105,8 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 
 ## Privacy and deletion behavior
 
-- The application computes an HMAC of the random participation token to
-  find matching response rows. The database stores the original token in
-  participation and the HMAC in the response tables.
-- Deleting a submission explicitly removes the matching encrypted answers,
-  comments, and scores, updates the response count, and removes participation
-  in one transaction. Evaluator-account deletion performs the same operation
-  for each of the evaluator's submissions before deleting the account.
+- Participation records are keyed by account, cycle, and target. Answers, comments, and scores share an independently generated random identifier with no account foreign key or lookup token in participation.
+- Deleting an evaluator account removes its participation records through the account foreign key and retains the encrypted responses and aggregate response counts.
+- Historical backups and database or request logs may retain identifying information. A small group of respondents can also make attribution possible.
 - Text answers and comments are redacted for email-like strings in review and
   result responses; free text can still reveal identity by its content.

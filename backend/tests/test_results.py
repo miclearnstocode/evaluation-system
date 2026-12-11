@@ -7,7 +7,6 @@ from unittest.mock import patch
 from mysql.connector import IntegrityError
 
 from backend.app import create_app
-from backend.response_crypto import response_link
 from backend.core import _load_survey
 
 
@@ -571,9 +570,9 @@ class AdminResultsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {
             "items": [
-                {"evaluator_id": 7, "evaluator_name": "Private Evaluator", "submitted": True, "response_enabled": True},
-                {"evaluator_id": 8, "evaluator_name": "Another Evaluator", "submitted": False, "response_enabled": False},
-                {"evaluator_id": 9, "evaluator_name": "Excluded Evaluator", "submitted": True, "response_enabled": False},
+                {"evaluator_id": 7, "evaluator_name": "Private Evaluator", "submitted": True},
+                {"evaluator_id": 8, "evaluator_name": "Another Evaluator", "submitted": False},
+                {"evaluator_id": 9, "evaluator_name": "Excluded Evaluator", "submitted": True},
             ],
         })
         query = fetch_all.call_args.args[1]
@@ -583,48 +582,21 @@ class AdminResultsTests(unittest.TestCase):
         self.assertIn("CONCAT_WS(' ', u.first_name, u.last_name)", selected_columns)
         for private_field in ("email", "submitted_at", "user_id", "submission_token", "total_score"):
             self.assertNotIn(private_field, selected_columns)
-        self.assertIn("ORDER BY p.id IS NULL, u.last_name, u.first_name", query)
+        self.assertIn("ORDER BY p.user_id IS NULL, u.last_name, u.first_name", query)
 
-    def test_admin_can_toggle_submitted_response_in_score_means(self):
+    def test_admin_cannot_toggle_response_by_evaluator_account(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
-        connection = ResultsConnection()
-
-        @contextmanager
-        def fake_connection(*args):
-            yield connection
-
-        with patch(
-            "backend.core._current_user", return_value={"id": 1, "role": "admin"}
-        ), patch("backend.routes.admin.connection", fake_connection), patch(
-            "backend.routes.admin.fetch_one",
-            side_effect=[
-                {"id": 3, "status": "closed"},
-                {"id": 20, "response_enabled": 1},
-            ],
-        ), patch(
-            "backend.routes.admin._load_cycle_target",
-            return_value={"target_name": "Office Alpha"},
-        ):
+        with patch("backend.core._current_user", return_value={"id": 1, "role": "admin"}), patch(
+            "backend.routes.admin.connection"
+        ) as connection:
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
-            response = client.patch(
-                "/api/admin/submissions/response-status",
-                json={"cycle_id": 3, "target_id": 9, "evaluator_id": 7, "enabled": False},
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {"enabled": False})
-        self.assertTrue(any(
-            "UPDATE participation SET response_enabled" in query
-            for query, _ in connection.db_cursor.executed
-        ))
-        audit_entry = next(
-            parameters
-            for query, parameters in connection.db_cursor.executed
-            if "INSERT INTO admin_audit_log" in query
-        )
-        self.assertEqual(audit_entry[:4], (1, "disable", "evaluator_response", "7:3:9"))
+            response = client.patch("/api/admin/submissions/response-status", json={
+                "cycle_id": 3, "target_id": 9, "evaluator_id": 7, "enabled": False,
+            })
+        self.assertEqual(response.status_code, 410)
+        connection.assert_not_called()
 
     def test_super_admin_submission_list_shows_only_released_responses(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
@@ -849,13 +821,13 @@ class AdminResultsTests(unittest.TestCase):
 
         with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
             "backend.routes.admin.connection", fake_connection
-        ), patch("backend.routes.admin.fetch_one", return_value={"cycle_id": 3, "target_id": 9}) as fetch, patch(
+        ), patch("backend.routes.admin.fetch_one", return_value={"cycle_id": 3, "target_id": 9, "score_link_token": "a" * 64}) as fetch, patch(
             "backend.routes.admin.compute_target_results", return_value=report
         ) as compute, patch("backend.routes.admin._audit"):
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
-            response = client.post("/api/admin/submissions/review", json={"submission_token": token})
+            response = client.post("/api/admin/submissions/review", json={"response_id": token})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["comments"][0]["comment_text"], "[email redacted]")
@@ -863,72 +835,21 @@ class AdminResultsTests(unittest.TestCase):
         self.assertNotIn("user_id", response.get_data(as_text=True))
         self.assertNotIn("participation", fetch.call_args.args[1])
         with app.app_context():
-            compute.assert_called_once_with(connection.db_cursor, 3, 9, submission_link=response_link(token))
+            compute.assert_called_once_with(connection.db_cursor, 3, 9, submission_link="a" * 64)
 
-    def test_submission_delete_removes_linked_ciphertext_and_updates_counts(self):
-
+    def test_legacy_submission_delete_cannot_remove_anonymous_responses(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
-
-        connection = ResultsConnection()
-
-        token = "123e4567-e89b-12d3-a456-426614174000"
-
-
-
-        @contextmanager
-
-        def fake_connection(*args):
-
-            yield connection
-
-
-
         with patch("backend.core._current_user", return_value={"id": 1, "role": "admin"}), patch(
-
-            "backend.routes.admin.connection", fake_connection
-
-        ), patch(
-
-            "backend.routes.admin.fetch_one",
-
-            return_value={"cycle_id": 3, "target_id": 9},
-
-        ), patch(
-
-            "backend.routes.admin.fetch_all",
-
-            return_value=[{"question_id": 12, "answer_value": b"4", "question_type": "scale"}],
-
-        ), patch("backend.routes.admin._audit"):
-
+            "backend.routes.admin.connection"
+        ) as connection:
             client = app.test_client()
-
             with client.session_transaction() as session:
-
                 session["user_id"] = 1
-
-            response = client.delete(
-
-                "/api/admin/submissions",
-
-                json={"submission_token": token},
-
-            )
-
-
-
-        self.assertEqual(response.status_code, 200)
-
-        queries = [query for query, _ in connection.db_cursor.executed]
-
-        for table in ("evaluator_answers", "comments", "evaluator_response_scores"):
-            self.assertTrue(any(f"DELETE FROM {table}" in query for query in queries))
-
-        self.assertTrue(any("UPDATE response_counts SET total_submissions" in query for query in queries))
-
-        self.assertTrue(any("DELETE FROM participation" in query for query in queries))
-
-
+            response = client.delete("/api/admin/submissions", json={
+                "submission_token": "123e4567-e89b-12d3-a456-426614174000",
+            })
+        self.assertEqual(response.status_code, 410)
+        connection.assert_not_called()
 
     def test_admin_comments_require_released_results(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})

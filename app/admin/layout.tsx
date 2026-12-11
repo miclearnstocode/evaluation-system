@@ -42,14 +42,14 @@ const steps = [
   {
     href: "/admin/submissions",
     target: '[aria-labelledby="review-office-title"]',
-    title: "Manage evaluator response inclusion",
-    instruction: "In the evaluator list, select Disable response to exclude a submitted response from the office and area means. Select Enable response to include it again. This does not delete the submission or deactivate the evaluator account. These changes are recorded in the Audit Log.",
+    title: "Check evaluator participation",
+    instruction: "Select a cycle and office to see which evaluators have submitted.",
   },
   {
     href: "/admin/audit-log",
     target: 'section[aria-labelledby="audit-history-title"]',
     title: "Check recent activity",
-    instruction: "Use the Audit Log to see who changed evaluator response inclusion, which evaluator and office were affected, and when it happened.",
+    instruction: "Use the Audit Log to see recent administrative actions.",
   },
 ] as const;
 

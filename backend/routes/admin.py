@@ -4,11 +4,9 @@ from flask import Blueprint
 
 if __package__ and "." in __package__:
     from ..core import *
-    from ..response_crypto import response_link
     from ..target_results import completion_percentage, compute_target_results, load_result_cycle
 else:
     from core import *
-    from response_crypto import response_link
     from target_results import completion_percentage, compute_target_results, load_result_cycle
 
 bp = Blueprint("admin_api", __name__)
@@ -117,30 +115,6 @@ def _result_metadata(report):
     return {key: report[key] for key in (
         "status", "valid_count", "excluded_count", "min_completion_pct_used", "warnings",
     )}
-
-
-def _retract_submission(cursor: Any, submission_token: str) -> None:
-    participation = fetch_one(
-        cursor,
-        "SELECT cycle_id, target_id FROM participation WHERE submission_token = %s",
-        (submission_token,),
-    )
-    if not participation:
-        return
-    link = response_link(submission_token)
-    cursor.execute("DELETE FROM evaluator_answers WHERE submission_token = %s", (link,))
-    cursor.execute("DELETE FROM comments WHERE submission_token = %s", (link,))
-    cursor.execute("DELETE FROM evaluator_response_scores WHERE score_link_token = %s", (link,))
-    cursor.execute(
-        "UPDATE response_counts SET total_submissions = total_submissions - 1 "
-        "WHERE cycle_id = %s AND target_id = %s AND total_submissions > 0",
-        (participation["cycle_id"], participation["target_id"]),
-    )
-    cursor.execute(
-        "DELETE FROM response_counts WHERE cycle_id = %s AND target_id = %s AND total_submissions = 0",
-        (participation["cycle_id"], participation["target_id"]),
-    )
-    cursor.execute("DELETE FROM participation WHERE submission_token = %s", (submission_token,))
 
 
 @bp.get("/api/admin/campuses")
@@ -538,14 +512,6 @@ def delete_user(user_id: int):
                 raise ApiError("User not found.", 404)
             if user["role"] != "evaluator":
                 raise ApiError("Only evaluator accounts can be deleted.", 409)
-
-            submissions = fetch_all(
-                cursor,
-                "SELECT submission_token FROM participation WHERE user_id = %s FOR UPDATE",
-                (user_id,),
-            )
-            for submission in submissions:
-                _retract_submission(cursor, submission["submission_token"])
 
             cursor.execute("DELETE FROM users WHERE id = %s", (user_id,))
             _audit(cursor, actor, "delete", "user", user_id)
@@ -1083,16 +1049,15 @@ def list_submissions():
 
         rows = fetch_all(
             cursor,
-            "SELECT p.id IS NOT NULL AS submitted, u.id AS evaluator_id, "
-            "p.response_enabled, "
+            "SELECT p.target_id IS NOT NULL AS submitted, u.id AS evaluator_id, "
             "CONCAT_WS(' ', u.first_name, u.last_name) AS evaluator_name "
             "FROM users u "
             "LEFT JOIN participation p ON p.user_id = u.id AND p.cycle_id = %s AND p.target_id = %s "
             "JOIN targets t ON t.id = %s "
             "LEFT JOIN offices o ON t.office_id = o.id "
-            "WHERE u.role = 'evaluator' AND (p.id IS NOT NULL OR "
+            "WHERE u.role = 'evaluator' AND (p.user_id IS NOT NULL OR "
             "(u.active = 1 AND (o.id IS NULL OR FIND_IN_SET(u.position_role, o.evaluator_roles)))) "
-            "ORDER BY p.id IS NULL, u.last_name, u.first_name",
+            "ORDER BY p.user_id IS NULL, u.last_name, u.first_name",
             (cycle_id, target_id, target_id),
         )
         items = [
@@ -1100,7 +1065,6 @@ def list_submissions():
                 "evaluator_id": row["evaluator_id"],
                 "evaluator_name": row["evaluator_name"],
                 "submitted": bool(row["submitted"]),
-                "response_enabled": bool(row["response_enabled"]) if row["submitted"] else False,
             }
             for row in rows
         ]
@@ -1114,59 +1078,7 @@ def list_submissions():
 @bp.patch("/api/admin/submissions/response-status")
 @require_role("admin")
 def update_evaluator_response_status():
-    payload = _json_body()
-    if set(payload) != {"cycle_id", "target_id", "evaluator_id", "enabled"}:
-        raise ApiError("Provide cycle_id, target_id, evaluator_id, and enabled.")
-    cycle_id = _positive_id(payload.get("cycle_id"), "cycle_id")
-    target_id = _positive_id(payload.get("target_id"), "target_id")
-    evaluator_id = _positive_id(payload.get("evaluator_id"), "evaluator_id")
-    enabled = _bool_value(payload.get("enabled"), "enabled")
-    actor = request_user()
-
-    with connection() as conn:
-        cursor = conn.cursor(dictionary=True)
-        conn.start_transaction()
-        try:
-            cycle = fetch_one(
-                cursor,
-                "SELECT id, status FROM eval_cycles WHERE id = %s",
-                (cycle_id,),
-            )
-            if not cycle or cycle["status"] not in {"open", "closed"}:
-                raise ApiError("Responses can be managed only for open or closed cycles.", 409)
-            if not _load_cycle_target(cursor, cycle_id, target_id):
-                raise ApiError("Target not found in this cycle.", 404)
-
-            response = fetch_one(
-                cursor,
-                "SELECT p.id, p.response_enabled FROM participation p "
-                "JOIN users u ON u.id = p.user_id AND u.role = 'evaluator' "
-                "WHERE p.user_id = %s AND p.cycle_id = %s AND p.target_id = %s FOR UPDATE",
-                (evaluator_id, cycle_id, target_id),
-            )
-            if not response:
-                raise ApiError("Submitted evaluator response not found.", 404)
-
-            if bool(response["response_enabled"]) != enabled:
-                cursor.execute(
-                    "UPDATE participation SET response_enabled = %s WHERE id = %s",
-                    (enabled, response["id"]),
-                )
-                _audit(
-                    cursor,
-                    actor,
-                    "enable" if enabled else "disable",
-                    "evaluator_response",
-                    f"{evaluator_id}:{cycle_id}:{target_id}",
-                )
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            cursor.close()
-
-    return jsonify(enabled=enabled)
+    raise ApiError("Responses cannot be managed by evaluator account.", 410)
 
 
 @bp.get("/api/admin/super-admin/submissions")
@@ -1227,22 +1139,21 @@ def super_admin_office_comments():
 @require_role("super_admin")
 def review_submission():
     try:
-        token = str(uuid.UUID(_json_body().get("submission_token", "")))
+        response_id = str(uuid.UUID(_json_body().get("response_id", "")))
     except (AttributeError, TypeError, ValueError):
         raise ApiError("Submission not found.", 404) from None
 
-    link = response_link(token)
     with connection() as conn:
         cursor = conn.cursor(dictionary=True)
         submission = fetch_one(
             cursor,
-            "SELECT cycle_id, target_id FROM evaluator_response_scores WHERE score_link_token = %s",
-            (link,),
+            "SELECT cycle_id, target_id, score_link_token FROM evaluator_response_scores WHERE response_id = %s",
+            (response_id,),
         )
         if not submission:
             raise ApiError("Submission not found.", 404)
         cycle_id, target_id = submission["cycle_id"], submission["target_id"]
-        report = compute_target_results(cursor, cycle_id, target_id, submission_link=link)
+        report = compute_target_results(cursor, cycle_id, target_id, submission_link=submission["score_link_token"])
         if report["status"] == "released" and not report["individual_responses"] and not report["comments"]:
             raise ApiError("Submission not found.", 404)
         answers = next((row["answers"] for row in report["individual_responses"]), [])
@@ -1264,63 +1175,7 @@ def review_submission():
 @require_role("admin")
 
 def delete_submission():
-
-    payload = _json_body()
-
-    try:
-
-        submission_token = str(uuid.UUID(payload.get("submission_token", "")))
-
-    except (AttributeError, TypeError, ValueError):
-
-        raise ApiError("Submission not found.", 404) from None
-
-    actor = request_user()
-
-    with connection() as conn:
-
-        cursor = conn.cursor(dictionary=True)
-
-        conn.start_transaction()
-
-        try:
-
-            submission = fetch_one(
-
-                cursor,
-
-                "SELECT cycle_id, target_id FROM participation "
-
-                "WHERE submission_token = %s FOR UPDATE",
-
-                (submission_token,),
-
-            )
-
-            if not submission:
-
-                raise ApiError("Submission not found.", 404)
-
-            _retract_submission(cursor, submission_token)
-
-            _audit(cursor, actor, "delete", "submission", f"{submission['cycle_id']}:{submission['target_id']}")
-
-            conn.commit()
-
-        except Exception:
-
-            conn.rollback()
-
-            raise
-
-        finally:
-
-            cursor.close()
-
-    return jsonify(status="deleted")
-
-
-
+    raise ApiError("Responses cannot be deleted by evaluator account.", 410)
 
 
 @bp.get("/api/admin/results/options")
