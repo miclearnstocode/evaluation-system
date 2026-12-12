@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from io import BytesIO
 
 from flask import Blueprint, send_file
@@ -20,9 +21,9 @@ def _list_announcements(public):
         cursor = conn.cursor(dictionary=True)
         try:
             where = "WHERE a.published_at IS NOT NULL" if public else ""
-            sort = "a.published_at" if public else "a.updated_at"
+            sort = "COALESCE(a.announcement_date, DATE(a.published_at + INTERVAL 8 HOUR))" if public else "a.updated_at"
             posts = fetch_all(
-                cursor, "SELECT a.id, a.title, a.category, a.body, a.published_at FROM announcements a "
+                cursor, "SELECT a.id, a.title, a.category, a.body, a.published_at, a.announcement_date FROM announcements a "
                 f"{where} ORDER BY {sort} DESC, a.id DESC"
             )
             files = fetch_all(
@@ -35,6 +36,8 @@ def _list_announcements(public):
     by_id = {post["id"]: post for post in posts}
     for post in posts:
         published_at = post["published_at"]
+        display_date = post.get("announcement_date") or ((published_at + timedelta(hours=8)).date() if published_at else None)
+        post["announcement_date"] = display_date.isoformat() if display_date else None
         post["published_at"] = published_at.isoformat() + "Z" if published_at else None
         post["files"] = []
     for file in files:
@@ -118,6 +121,13 @@ def save_announcement(announcement_id=None):
     body = request.form.get("body", "").strip()
     category = request.form.get("category")
     status = request.form.get("status")
+    raw_date = request.form.get("announcement_date", "").strip()
+    try:
+        announcement_date = date.fromisoformat(raw_date) if raw_date else None
+        if announcement_date and (announcement_date.isoformat() != raw_date or announcement_date.year < 1000):
+            raise ValueError
+    except ValueError:
+        raise ApiError("Enter a valid announcement date.") from None
     if not 1 <= len(title) <= 180 or not 1 <= len(body) <= 10000:
         raise ApiError("Enter a title up to 180 characters and a message up to 10,000 characters.")
     if category not in CATEGORIES or status not in {"draft", "published"}:
@@ -140,8 +150,8 @@ def save_announcement(announcement_id=None):
             now = _utcnow_naive()
             if announcement_id is None:
                 cursor.execute(
-                    "INSERT INTO announcements (title, category, body, published_at) VALUES (%s, %s, %s, %s)",
-                    (title, category, body, now if status == "published" else None),
+                    "INSERT INTO announcements (title, category, body, published_at, announcement_date) VALUES (%s, %s, %s, %s, %s)",
+                    (title, category, body, now if status == "published" else None, announcement_date or (now + timedelta(hours=8)).date()),
                 )
                 announcement_id = cursor.lastrowid
                 action = "create"
@@ -158,8 +168,9 @@ def save_announcement(announcement_id=None):
                     cursor.execute("DELETE FROM announcement_files WHERE id = %s AND announcement_id = %s", (file_id, announcement_id))
                 cursor.execute(
                     "UPDATE announcements SET title = %s, category = %s, body = %s, published_at = %s, "
+                    "announcement_date = COALESCE(%s, announcement_date), "
                     "updated_at = CURRENT_TIMESTAMP WHERE id = %s",
-                    (title, category, body, (post["published_at"] or now) if status == "published" else None, announcement_id),
+                    (title, category, body, (post["published_at"] or now) if status == "published" else None, announcement_date, announcement_id),
                 )
                 action = "update"
             for file in files:

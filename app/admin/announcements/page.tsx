@@ -101,6 +101,11 @@ export default function AdminAnnouncementsPage() {
                   </select>
                 </label>
               </div>
+              <label className="block text-sm font-semibold">Announcement date
+                <input className={field} type="date" name="announcement_date" min="1000-01-01" max="9999-12-31"
+                  defaultValue={selected?.announcement_date ?? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila" }).format(new Date())}
+                  required />
+              </label>
               <label className="block text-sm font-semibold">Message
                 <textarea className={field} name="body" required maxLength={10000} rows={6} defaultValue={selected?.body} />
               </label>

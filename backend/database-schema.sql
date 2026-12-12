@@ -426,6 +426,7 @@ CREATE TABLE announcements (
   category ENUM('news', 'system_update', 'feature_update') NOT NULL,
   body TEXT NOT NULL,
   published_at DATETIME NULL,
+  announcement_date DATE NULL,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_announcements_public (published_at, id)
 );

@@ -41,11 +41,14 @@ class AnnouncementTests(TestCase):
             response = self.client.post("/api/admin/announcements", data={
                 "title": "Feature update", "category": "feature_update",
                 "body": "The update is now available.", "status": "published",
+                "announcement_date": "2026-12-10",
                 "qr": (BytesIO(b"\x89PNG\r\n\x1a\n" + b"x" * 65536), "qr.png"),
                 "attachments": (BytesIO(b"%PDF-1.7"), "guide.pdf"),
             })
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.get_json(), {"id": 12})
+        post = next(call.args[1] for call in self.cursor.execute.call_args_list if call.args[0].startswith("INSERT INTO announcements"))
+        self.assertEqual(post[-1].isoformat(), "2026-12-10")
         files = [
             call.args[1][:4] for call in self.cursor.execute.call_args_list
             if call.args[0].startswith("INSERT INTO announcement_files")

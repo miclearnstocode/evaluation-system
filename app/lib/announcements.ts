@@ -12,5 +12,6 @@ export type Announcement = {
   category: AnnouncementCategory;
   body: string;
   published_at: string | null;
+  announcement_date: string | null;
   files: { id: number; kind: "qr" | "attachment"; filename: string; size: number }[];
 };
