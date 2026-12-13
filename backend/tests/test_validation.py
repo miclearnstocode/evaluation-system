@@ -35,10 +35,16 @@ class SubmissionValidationTests(unittest.TestCase):
             with self.subTest(comment=comment), self.assertRaises(ApiError):
                 validate_questions(self.questions, {"5": comment})
 
-    def test_text_comments_reject_non_english_characters_and_control_symbols(self):
-        for comment in ("こんにちは", "hello & goodbye", "hello\tworld"):
+    def test_text_comments_accept_local_dialects(self):
+        for comment in ("Maayo gid ang pagbulig. Salamat!", "Daghang salamat sa inyong tabang.", "Salamat po sa tulong."):
+            with self.subTest(comment=comment):
+                _, comments, _ = validate_questions(self.questions, {"1": 4, "2": 21, "4": True, "5": comment})
+                self.assertEqual(comments, [(5, comment)])
+
+    def test_text_comments_reject_unsupported_symbols_and_controls(self):
+        for comment in ("こんにちは", "Salámat", "hello & goodbye", "hello\tworld"):
             with self.subTest(comment=comment), self.assertRaises(ApiError):
-                validate_questions(self.questions, {"5": comment})
+                validate_questions(self.questions, {"1": 4, "2": 21, "4": True, "5": comment})
 
     def test_rejects_unknown_question_and_invalid_options(self):
         with self.assertRaises(ApiError):

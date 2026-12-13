@@ -13,6 +13,7 @@ if __package__:
     from .response_crypto import response_key
     from .routes.admin import bp as admin_bp
     from .routes.announcements import bp as announcements_bp
+    from .routes.issue_reports import bp as issue_reports_bp
     from .routes.auth import bp as auth_bp
     from .routes.evaluator import bp as evaluator_bp
 else:
@@ -20,6 +21,7 @@ else:
     from response_crypto import response_key
     from routes.admin import bp as admin_bp
     from routes.announcements import bp as announcements_bp
+    from routes.issue_reports import bp as issue_reports_bp
     from routes.auth import bp as auth_bp
     from routes.evaluator import bp as evaluator_bp
 
@@ -40,6 +42,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         ],
         COOKIE_SECURE=os.getenv("COOKIE_SECURE", "0") == "1",
         MAX_CONTENT_LENGTH=64 * 1024,
+        ISSUE_REPORT_DB=os.getenv("ISSUE_REPORT_DB") or str(Path(__file__).resolve().parent / "instance" / "issue-reports.sqlite3"),
         DB_FACTORY=_connect,
         TESTING=False,
     )
@@ -151,6 +154,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(announcements_bp)
+    app.register_blueprint(issue_reports_bp)
     app.register_blueprint(evaluator_bp)
     return app
 

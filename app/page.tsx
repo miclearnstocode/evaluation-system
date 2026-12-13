@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import PublicHeader from "./components/public-header";
 import AuthBuilding from "./components/auth-building";
 import GoogleSignIn from "./components/google-sign-in";
 import { useRouter } from "next/navigation";
@@ -27,7 +27,10 @@ function EyeIcon({ open }: { open: boolean }) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const completeGoogleProfile = useCallback(() => router.replace("/register/"), [router]);
+  const completeGoogleProfile = useCallback(() => {
+    const returnToReport = new URLSearchParams(window.location.search).get("next") === "report";
+    router.replace(returnToReport ? "/register/?next=report" : "/register/");
+  }, [router]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -50,7 +53,9 @@ export default function LoginPage() {
           : data.role === "admin"
             ? "/admin/dashboard"
             : "/evaluation";
-      window.location.assign(destination);
+      window.location.assign(
+        new URLSearchParams(window.location.search).get("next") === "report" ? "/report/" : destination
+      );
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -68,26 +73,7 @@ export default function LoginPage() {
   return (
     <main className="relative isolate min-h-screen bg-linear-to-br from-slate-50 via-white to-teal-50/40 text-slate-900">
       <AuthBuilding />
-      {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
-          <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <Image
-              src="/capsu-logo.png"
-              alt="Capiz State University"
-              width={44}
-              height={44}
-              className="size-9 shrink-0 rounded-lg object-contain sm:size-11"
-            />
-            <span className="min-w-0 text-sm font-semibold leading-tight tracking-tight text-[#1F3A5F] sm:text-base">
-              CAPSU Evaluation System
-            </span>
-          </Link>
-          <Link href="/announcements/" className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-100">
-            Announcements
-          </Link>
-        </div>
-      </header>
+      <PublicHeader current="/" />
 
       <div className="mx-auto grid min-h-[calc(100dvh-73px)] max-w-6xl items-center gap-6 px-4 py-7 sm:px-6 md:grid-cols-2 lg:px-8 lg:py-10 xl:gap-8">
         {/* Left: Brand / value proposition */}

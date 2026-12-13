@@ -1011,6 +1011,7 @@ def office_standing():
                 "office_mean_score": report["weighted_mean"],
                 "response_count": report["valid_count"],
                 "section_means": _result_section_means(report),
+                "module_means": report["module_scores"],
                 "evaluator_means": [
                     {"evaluator_number": number, "mean_score": row["mean_score"]}
                     for number, row in enumerate(report["individual_responses"], start=1)

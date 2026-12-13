@@ -1,4 +1,4 @@
-const MODULES = [
+export const EVALUATION_MODULES = [
   {
     id: "A",
     title: "Service Performance",
@@ -18,10 +18,10 @@ const MODULES = [
   { id: "D", title: "Overall Satisfaction" },
 ] as const;
 
-export type EvaluationModule<T> = (typeof MODULES)[number] & { sections: T[] };
+export type EvaluationModule<T> = (typeof EVALUATION_MODULES)[number] & { sections: T[] };
 
 export function groupEvaluationSections<T extends { title: string }>(sections: readonly T[]): EvaluationModule<T>[] {
-  const modules = MODULES.map(module => ({ ...module, sections: [] as T[] }));
+  const modules = EVALUATION_MODULES.map(module => ({ ...module, sections: [] as T[] }));
   const byId = new Map(modules.map(module => [module.id.toLowerCase(), module]));
   for (const section of sections) {
     const title = section.title.trim().toLowerCase();

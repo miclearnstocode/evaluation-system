@@ -460,7 +460,7 @@ class AdminResultsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         connection.assert_not_called()
 
-    def test_super_admin_standing_includes_section_and_evaluator_means(self):
+    def test_super_admin_standing_includes_module_and_evaluator_means(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
         cycle = {"id": 3, "name": "Cycle", "survey_id": 4, "status": "closed"}
@@ -489,6 +489,7 @@ class AdminResultsTests(unittest.TestCase):
         self.assertEqual(item["response_count"], 1)
         self.assertEqual(item["excluded_count"], 1)
         self.assertEqual(item["section_means"], [{"section_id": 1, "title": "Service", "mean_score": 4.0}])
+        self.assertEqual(item["module_means"], {"A": 4.0, "B": None, "C": None, "D": None})
         self.assertEqual(item["evaluator_means"], [{"evaluator_number": 1, "mean_score": 4.0}])
         compute.assert_called_once_with(connection.db_cursor, 3, 9, cycle=cycle, survey=survey, include_comments=False)
         self.assertTrue(all("participation" not in call.args[1] for call in fetch_all.call_args_list))

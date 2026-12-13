@@ -196,7 +196,10 @@ export default function RegisterPage() {
           years_of_service: isStudentLeader ? null : yearsOfService,
         }),
       });
-      if (result.authenticated) router.replace("/evaluation/");
+      if (result.authenticated) {
+        const returnToReport = new URLSearchParams(window.location.search).get("next") === "report";
+        router.replace(returnToReport ? "/report/" : "/evaluation/");
+      }
     } catch (requestError) {
       setError(
         requestError instanceof Error

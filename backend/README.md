@@ -76,6 +76,8 @@ Management endpoints require the `admin` role. The `super_admin` role can access
 
 ## Production privacy and database permissions
 
+Issue reports use SQLite at `backend/instance/issue-reports.sqlite3` by default. The backend creates the file and its schema on first use. Set `ISSUE_REPORT_DB` to a persistent, writable file path outside the web document root to override this location. For an existing installation that used the repository-level `instance` directory, stop the backend before moving its database to the new location, or point `ISSUE_REPORT_DB` to the existing file. Back up this file separately. Report endpoints use the existing portal session for authentication and role checks. Report writes, personal report history, and the admin inbox all use SQLite.
+
 The backend encrypts answers, scores, and comments with AES-256-GCM before saving them. Participation records only account, cycle, and target for duplicate prevention and submission status. Response tables use a random 256-bit grouping identifier generated independently of the account. Reporting groups answers and comments by that identifier. The application cannot look up an answer by evaluator account.
 
 ### Deployment

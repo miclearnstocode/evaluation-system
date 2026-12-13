@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import PublicHeader from "../components/public-header";
 import AuthBuilding from "../components/auth-building";
 import { announcementCategories, type Announcement } from "../lib/announcements";
 import { apiFetch, apiUrl } from "../lib/api";
@@ -39,20 +39,12 @@ export default function AnnouncementsPage() {
   return (
     <main className="relative isolate min-h-screen bg-linear-to-br from-slate-50 via-white to-teal-50/40 text-slate-900">
       <AuthBuilding />
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-3 text-sm font-semibold text-[#1F3A5F]">
-            <Image src="/capsu-logo.png" alt="" width={40} height={40} className="size-10 object-contain" />
-            CAPSU Evaluation System
-          </Link>
-          <Link href="/" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-50">Sign in</Link>
-        </div>
-      </header>
+      <PublicHeader current="/announcements/" />
 
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-10">
         <section className="rounded-3xl bg-linear-to-br from-[#15324C] to-[#0C645C] p-6 text-white shadow-sm sm:p-9">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Announcements</h1>
-          <p className="mt-2 text-sm leading-6 text-teal-50 sm:text-base">News, system notices, and updates to the CAPSU Evaluation System.</p>
+          <p className="mt-2 text-sm leading-6 text-teal-50 sm:text-base">News, system notices, and feature updates.</p>
         </section>
 
         {error ? <p role="alert" className="rounded-xl border border-red-200 bg-white p-4 text-red-800">{error}</p>

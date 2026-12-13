@@ -92,6 +92,32 @@ type EvaluationFormData = {
 };
 
 type Answer = string | number | boolean | number[];
+type EvaluationDraft = {
+  answers: Record<number, Answer>;
+  screening: Partial<Record<ScreeningModuleId, boolean>>;
+  moduleId?: EvaluationModule["id"];
+};
+
+function validDraftAnswer(question: Question, answer: unknown): answer is Answer {
+  switch (question.type) {
+    case "scale":
+    case "rating":
+      return answer === "N/A" || (
+        typeof answer === "number" && Number.isInteger(answer) && answer !== 0 &&
+        answer >= (question.scale_min ?? 1) && answer <= (question.scale_max ?? 5)
+      );
+    case "single_choice":
+      return question.options.some(option => option.id === answer);
+    case "multi_choice":
+      return Array.isArray(answer) && new Set(answer).size === answer.length &&
+        answer.every(id => question.options.some(option => option.id === id));
+    case "yes_no":
+      return typeof answer === "boolean";
+    case "text":
+      return typeof answer === "string" && !validateCommentText(answer);
+  }
+}
+
 type SubmissionResult = {
   total_score: number | null;
   mean_score: number | null;
@@ -100,14 +126,14 @@ type SubmissionResult = {
 };
 
 const FOCUS_RING = "peer-focus-visible:ring-4 peer-focus-visible:ring-teal-600/25";
-const PLAIN_ENGLISH_TEXT = /^[A-Za-z0-9 \r\n.,!?'"()\-’]*$/;
+const COMMENT_TEXT = /^[A-Za-z0-9 \r\n.,!?'"()\-’]*$/;
 const CODE_LIKE_TEXT =
   /\b(?:console|document|window|alert|prompt|print|eval)\s*\(|\b(?:function|const|let|var|def|class|import|export)\s+[A-Za-z_]\w*\s*(?:=|\(|\{)|\b(?:select|insert|update|delete|drop|alter|truncate)\s+(?:\*|from|into|table|set)\b/i;
 const TEXT_VALIDATION_MESSAGE =
-  "Use English letters, numbers, spaces, and basic punctuation only. Code and markup are not allowed.";
+  "Use unaccented letters, numbers, spaces, and basic punctuation. Code and markup are not allowed.";
 
-function validatePlainEnglishText(value: string) {
-  return value.length > 5000 || !PLAIN_ENGLISH_TEXT.test(value) || CODE_LIKE_TEXT.test(value)
+function validateCommentText(value: string) {
+  return value.length > 5000 || !COMMENT_TEXT.test(value) || CODE_LIKE_TEXT.test(value)
     ? TEXT_VALIDATION_MESSAGE
     : "";
 }
@@ -184,6 +210,8 @@ export default function EvaluationForm({
   const [loading, setLoading] = useState(Boolean(cycleId && targetId));
   const [submitting, setSubmitting] = useState(false);
   const [invalidQuestionId, setInvalidQuestionId] = useState<number>();
+  const [draftKey, setDraftKey] = useState("");
+  const [draftStatus, setDraftStatus] = useState("");
 
   useEffect(() => {
     if (!cycleId || !targetId) {
@@ -191,13 +219,47 @@ export default function EvaluationForm({
     }
 
     let active = true;
-    apiFetch<EvaluationFormData>(
-      `/api/evaluator/targets/${encodeURIComponent(targetId)}/form?cycle_id=${encodeURIComponent(cycleId)}`,
-    )
-      .then((data) => {
-        if (active) {
-          setForm(data);
-          setModuleIndex(0);
+    Promise.all([
+      apiFetch<EvaluationFormData>(
+        `/api/evaluator/targets/${encodeURIComponent(targetId)}/form?cycle_id=${encodeURIComponent(cycleId)}`,
+      ),
+      apiFetch<{ id: number }>("/api/auth/me").catch(() => null),
+    ])
+      .then(([data, account]) => {
+        if (!active) return;
+        setForm(data);
+        if (!account || !Number.isInteger(account.id)) {
+          setDraftStatus("Draft saving is unavailable.");
+          return;
+        }
+        const key = `capsu:evaluation-draft:v1:${account.id}:${data.cycle_id}:${data.target_id}`;
+        setDraftKey(key);
+        try {
+          const saved = window.localStorage.getItem(key);
+          if (!saved) return;
+          const draft = JSON.parse(saved) as Partial<EvaluationDraft> | null;
+          if (!draft || typeof draft !== "object") return;
+          const availableModules = groupEvaluationSections(data.sections);
+          const restoredAnswers: EvaluationDraft["answers"] = {};
+          const restoredScreening: EvaluationDraft["screening"] = {};
+          for (const draftModule of availableModules) {
+            if ("screening" in draftModule) {
+              const decision = draft.screening?.[draftModule.id];
+              if (typeof decision === "boolean") restoredScreening[draftModule.id] = decision;
+            }
+            for (const section of draftModule.sections) {
+              for (const question of section.questions) {
+                const answer = draft.answers?.[question.id];
+                if (validDraftAnswer(question, answer)) restoredAnswers[question.id] = answer;
+              }
+            }
+          }
+          setAnswers(restoredAnswers);
+          setScreening(restoredScreening);
+          setModuleIndex(Math.max(0, availableModules.findIndex(module => module.id === draft.moduleId)));
+          setDraftStatus("Draft restored from this browser.");
+        } catch {
+          setDraftStatus("The saved draft could not be restored.");
         }
       })
       .catch((requestError: Error) => {
@@ -211,8 +273,22 @@ export default function EvaluationForm({
     };
   }, [cycleId, targetId]);
 
+  function saveDraft(changes: Partial<EvaluationDraft>) {
+    if (!draftKey) return;
+    try {
+      window.localStorage.setItem(draftKey, JSON.stringify({
+        answers, screening, moduleId: currentModule?.id, ...changes,
+      }));
+      setDraftStatus("Draft saved on this browser.");
+    } catch {
+      setDraftStatus("Draft could not be saved on this browser.");
+    }
+  }
+
   function setAnswer(questionId: number, value: Answer) {
-    setAnswers((current) => ({ ...current, [questionId]: value }));
+    const nextAnswers = { ...answers, [questionId]: value };
+    setAnswers(nextAnswers);
+    saveDraft({ answers: nextAnswers });
     if (questionId === invalidQuestionId) {
       setInvalidQuestionId(undefined);
       setError("");
@@ -245,6 +321,7 @@ export default function EvaluationForm({
 
   function goToModule(index: number, message = "", questionId?: number) {
     setModuleIndex(index);
+    if (index !== moduleIndex) saveDraft({ moduleId: modules[index]?.id });
     setInvalidQuestionId(questionId);
     setError(message);
     requestAnimationFrame(() => {
@@ -276,7 +353,7 @@ export default function EvaluationForm({
           questionId: question.id,
         };
       }
-      if (question.type === "text" && typeof answer === "string" && validatePlainEnglishText(answer)) {
+      if (question.type === "text" && typeof answer === "string" && validateCommentText(answer)) {
         return { message: TEXT_VALIDATION_MESSAGE, questionId: question.id };
       }
     }
@@ -324,6 +401,13 @@ export default function EvaluationForm({
       });
       setSubmissionResult(isSubmissionResult(result) ? result : null);
       setSubmitted(true);
+      if (draftKey) {
+        try {
+          window.localStorage.removeItem(draftKey);
+        } catch {
+          // A browser storage failure does not change the server's submission result.
+        }
+      }
       advanceWalkthrough?.("submit-evaluation");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "The evaluation could not be submitted.");
@@ -342,7 +426,7 @@ export default function EvaluationForm({
     const required = requiresAnswer(question);
     const textValue = typeof current === "string" ? current : "";
     const textValidationMessage =
-      validatePlainEnglishText(textValue) ||
+      validateCommentText(textValue) ||
       (rejectedTextPastes[question.id] ? TEXT_VALIDATION_MESSAGE : "");
     const textValidationId = `question-${question.id}-text-validation`;
     const selectedOptions = Array.isArray(current) ? current : [];
@@ -547,7 +631,7 @@ export default function EvaluationForm({
                   spellCheck
                   onChange={(event) => {
                     setAnswer(question.id, event.target.value);
-                    if (!validatePlainEnglishText(event.target.value)) {
+                    if (!validateCommentText(event.target.value)) {
                       setRejectedTextPastes((previous) => ({
                         ...previous,
                         [question.id]: false,
@@ -561,7 +645,7 @@ export default function EvaluationForm({
                     const end = target.selectionEnd ?? target.value.length;
                     const nextValue =
                       target.value.slice(0, start) + pastedText + target.value.slice(end);
-                    if (validatePlainEnglishText(nextValue)) {
+                    if (validateCommentText(nextValue)) {
                       event.preventDefault();
                       setRejectedTextPastes((previous) => ({
                         ...previous,
@@ -590,7 +674,7 @@ export default function EvaluationForm({
                   textValidationMessage ? "font-medium text-red-700" : "text-slate-500"
                 }`}
               >
-                {textValidationMessage || "Plain English only. Code and markup are not accepted."}
+                {textValidationMessage || "You may write in English, Filipino, or your local dialect."}
               </p>
             </div>
           </>
@@ -713,6 +797,7 @@ export default function EvaluationForm({
           <>
             <Link
               href="/evaluation"
+              onClick={() => saveDraft({})}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-teal-800"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
@@ -789,6 +874,10 @@ export default function EvaluationForm({
               </div>
             </div>
 
+            <p role="status" className="text-xs text-slate-600">
+              {draftStatus || "Your draft is saved on this browser as you answer."}
+            </p>
+
             <form onSubmit={advanceOrSubmit} noValidate className="space-y-6">
               {currentModule && (
                 <section key={currentModule.id} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm" aria-labelledby="current-module-title">
@@ -824,7 +913,9 @@ export default function EvaluationForm({
                               name={`screening-${currentModule.id}`}
                               checked={screening[currentModule.id] === choice.value}
                               onChange={() => {
-                                setScreening(previous => ({ ...previous, [currentModule.id]: choice.value }));
+                                const nextScreening = { ...screening, [currentModule.id]: choice.value };
+                                setScreening(nextScreening);
+                                saveDraft({ screening: nextScreening });
                                 setInvalidQuestionId(undefined);
                                 setError("");
                               }}

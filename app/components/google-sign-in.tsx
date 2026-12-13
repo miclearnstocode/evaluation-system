@@ -22,8 +22,9 @@ type GoogleIdentity = {
 };
 type GoogleResponse = { status: "authenticated" } | GoogleProfile;
 
-export default function GoogleSignIn({ onProfile, resumeRegistration = false }: {
+export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistration = false }: {
   onProfile: (profile: GoogleProfile) => void;
+  onAuthenticated?: () => void;
   resumeRegistration?: boolean;
 }) {
   const router = useRouter();
@@ -61,7 +62,9 @@ export default function GoogleSignIn({ onProfile, resumeRegistration = false }: 
           });
           if (!active) return;
           if (result.status === "authenticated") {
-            router.replace("/evaluation/");
+            const returnToReport = new URLSearchParams(window.location.search).get("next") === "report";
+            if (onAuthenticated) onAuthenticated();
+            else router.replace(returnToReport ? "/report/" : "/evaluation/");
           } else {
             onProfile(result);
           }
@@ -86,7 +89,7 @@ export default function GoogleSignIn({ onProfile, resumeRegistration = false }: 
       observer.disconnect();
       button.replaceChildren();
     };
-  }, [googleConfig, googleReady, onProfile, router]);
+  }, [googleConfig, googleReady, onProfile, onAuthenticated, router]);
 
   if (!googleConfig && !googleError) return null;
 

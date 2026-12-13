@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { EVALUATION_MODULES } from "../evaluation/evaluation-modules";
 import { apiFetch } from "../lib/api";
 import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
 import ReviewPageHeader from "./review-page-header";
 
 type Cycle = { id: number; name: string; status: "open" | "closed" };
-type SectionMean = { section_id: number; title: string; mean_score: number | null };
+const scoredModules = EVALUATION_MODULES.filter(module => module.id !== "other");
+type ModuleId = (typeof scoredModules)[number]["id"];
 type EvaluatorMean = { evaluator_number: number; mean_score: number };
 type OfficeStanding = {
   target_id: number;
@@ -16,7 +18,7 @@ type OfficeStanding = {
   is_central: boolean | number;
   office_mean_score: number | null;
   response_count?: number;
-  section_means?: SectionMean[];
+  module_means?: Partial<Record<ModuleId, number | null>>;
   evaluator_means?: EvaluatorMean[];
 };
 type StandingResponse = {
@@ -43,6 +45,7 @@ export default function OfficeStandingPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const initialCycleHandled = useRef(false);
+  const detailsDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -57,7 +60,6 @@ export default function OfficeStandingPage({
         setCycles(data.cycles);
         setItems(data.items);
         setCycleId(data.selected_cycle_id ? String(data.selected_cycle_id) : "");
-        setSelectedTargetId(data.items[0]?.target_id ?? null);
       })
       .catch((requestError: Error) => {
         if (active) setError(requestError.message);
@@ -93,7 +95,7 @@ export default function OfficeStandingPage({
           setSelectedTargetId((current) =>
             data.items.some((item) => item.target_id === current)
               ? current
-              : data.items[0]?.target_id ?? null,
+              : null,
           );
         })
         .catch((requestError: Error) => {
@@ -114,6 +116,16 @@ export default function OfficeStandingPage({
   }, [cycleId, expectedRole, selectedCycle?.status]);
 
   const selectedTarget = items.find((item) => item.target_id === selectedTargetId);
+
+  useEffect(() => {
+    const dialog = detailsDialog.current;
+    if (!dialog) return;
+    if (role === "super_admin" && selectedTarget) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [role, selectedTarget]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-7">
@@ -208,7 +220,8 @@ export default function OfficeStandingPage({
                       <td className="px-5 py-4 text-right">
                         <button
                           type="button"
-                          aria-pressed={selectedTargetId === item.target_id}
+                          aria-haspopup="dialog"
+                          aria-label={`View details for ${item.target_name}`}
                           aria-controls="office-score-details"
                           onClick={() => setSelectedTargetId(item.target_id)}
                           className="rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
@@ -225,57 +238,72 @@ export default function OfficeStandingPage({
         </section>
       )}
 
-      {role === "super_admin" && selectedTarget && (
-        <section id="office-score-details" aria-label={`Score details for ${selectedTarget.target_name}`} className="grid gap-5 lg:grid-cols-2">
-          <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h2 className="font-semibold text-[#1F3A5F]">Mean score by section</h2>
-              <p className="mt-1 text-sm text-slate-500">{selectedTarget.target_name}</p>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {selectedTarget.section_means?.map((section) => (
-                <div key={section.section_id} className="flex items-center justify-between gap-4 px-5 py-4">
-                  <span className="text-sm text-slate-700">{section.title}</span>
-                  <span className="font-semibold text-teal-800">{scoreLabel(section.mean_score)}</span>
+      <dialog
+        ref={detailsDialog}
+        id="office-score-details"
+        aria-labelledby="office-score-details-title"
+        onClose={() => setSelectedTargetId(null)}
+        className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm sm:p-6"
+      >
+        {role === "super_admin" && selectedTarget && (
+          <>
+            <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+              <h2 id="office-score-details-title" className="min-w-0 wrap-anywhere text-xl font-bold text-[#1F3A5F]">{selectedTarget.target_name}</h2>
+              <button type="button" onClick={() => detailsDialog.current?.close()}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-teal-50">
+                Close
+              </button>
+            </header>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="border-b border-slate-200 px-5 py-4">
+                  <h3 className="font-semibold text-[#1F3A5F]">Mean score by module</h3>
                 </div>
-              ))}
-              {!selectedTarget.section_means?.length && (
-                <p className="px-5 py-5 text-sm text-slate-500">No section scores are available.</p>
-              )}
-            </div>
-          </div>
-
-          <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h2 className="font-semibold text-[#1F3A5F]">Evaluator mean scores</h2>
-              <p className="mt-1 text-sm text-slate-500">{selectedTarget.target_name}</p>
-            </div>
-            <div className="max-h-80 overflow-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="sticky top-0 bg-slate-50 text-[#1F3A5F]">
-                    <th scope="col" className="px-5 py-3 font-semibold">Evaluator</th>
-                    <th scope="col" className="px-5 py-3 text-right font-semibold">Mean score</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedTarget.evaluator_means?.map((evaluator, index) => (
-                    <tr key={evaluator.evaluator_number ?? index + 1} className="border-t border-slate-100">
-                      <td className="px-5 py-3 text-slate-700">Evaluator {evaluator.evaluator_number ?? index + 1}</td>
-                      <td className="px-5 py-3 text-right font-semibold text-teal-800">
-                        {scoreLabel(evaluator.mean_score)}
-                      </td>
-                    </tr>
+                <div className="divide-y divide-slate-100">
+                  {scoredModules.map((module) => (
+                    <div key={module.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                      <span className="text-sm text-slate-700">{module.id}. {module.title}</span>
+                      <span className="font-semibold text-teal-800">{scoreLabel(selectedTarget.module_means?.[module.id])}</span>
+                    </div>
                   ))}
-                  {!selectedTarget.evaluator_means?.length && (
-                    <tr><td colSpan={2} className="px-5 py-5 text-slate-500">No evaluator scores yet.</td></tr>
+                  {!scoredModules.some(module => selectedTarget.module_means?.[module.id] != null) && (
+                    <p className="px-5 py-4 text-sm text-slate-500">No module scores are available.</p>
                   )}
-                </tbody>
-              </table>
+                </div>
+              </div>
+
+              <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="border-b border-slate-200 px-5 py-4">
+                  <h3 className="font-semibold text-[#1F3A5F]">Evaluator mean scores</h3>
+                </div>
+                <div className="max-h-80 overflow-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="sticky top-0 bg-slate-50 text-[#1F3A5F]">
+                        <th scope="col" className="px-5 py-3 font-semibold">Evaluator</th>
+                        <th scope="col" className="px-5 py-3 text-right font-semibold">Mean score</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedTarget.evaluator_means?.map((evaluator, index) => (
+                        <tr key={evaluator.evaluator_number ?? index + 1} className="border-t border-slate-100">
+                          <td className="px-5 py-3 text-slate-700">Evaluator {evaluator.evaluator_number ?? index + 1}</td>
+                          <td className="px-5 py-3 text-right font-semibold text-teal-800">
+                            {scoreLabel(evaluator.mean_score)}
+                          </td>
+                        </tr>
+                      ))}
+                      {!selectedTarget.evaluator_means?.length && (
+                        <tr><td colSpan={2} className="px-5 py-5 text-slate-500">No evaluator scores yet.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-          </div>
-        </section>
-      )}
+          </>
+        )}
+      </dialog>
     </div>
   );
 }

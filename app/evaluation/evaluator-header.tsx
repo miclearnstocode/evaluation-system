@@ -43,8 +43,11 @@ export default function EvaluatorHeader({ currentPage }: { currentPage: string }
         </Link>
         <nav
           aria-label="Evaluator navigation"
-          className={showEvaluationsLink ? "grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3" : "flex justify-end"}
+          className="flex flex-wrap items-center justify-end gap-2 sm:gap-3"
         >
+          <Link href="/report/" className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-teal-900 hover:bg-teal-50">
+            Report an issue
+          </Link>
           {showEvaluationsLink && (
             <Link
               href="/evaluation"

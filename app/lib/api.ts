@@ -2,6 +2,12 @@ type ApiResponse = {
   error?: string;
 };
 
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export function apiUrl(path: string): string {
   const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
   const localApiHost =
@@ -38,7 +44,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       typeof body === "object" && body !== null && "error" in body
         ? (body as ApiResponse).error
         : undefined;
-    throw new Error(message ?? "The request could not be completed.");
+    throw new ApiRequestError(message ?? "The request could not be completed.", response.status);
   }
   return body as T;
 }

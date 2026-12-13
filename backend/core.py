@@ -80,7 +80,7 @@ def _is_int(value: Any) -> bool:
 
 def _plain_english_text_error(value: str) -> str | None:
     if not PLAIN_ENGLISH_TEXT.fullmatch(value) or CODE_LIKE_TEXT.search(value):
-        return "Comments must use English letters, numbers, spaces, and basic punctuation only; code and markup are not allowed."
+        return "Use unaccented letters, numbers, spaces, and basic punctuation. Code and markup are not allowed."
     return None
 
 
