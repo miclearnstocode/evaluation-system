@@ -1,6 +1,6 @@
 <?php
-// Relay /api/* to Flask on 127.0.0.1:5200
-$upstream = 'http://127.0.0.1:5200';
+// Relay /api/* to the Bluehost Gunicorn listener.
+$upstream = 'http://127.0.0.1:5250';
 
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 if (!preg_match('#^/api(/|\?|$)#i', $uri)) {
@@ -10,18 +10,50 @@ if (!preg_match('#^/api(/|\?|$)#i', $uri)) {
 
 $method = $_SERVER['REQUEST_METHOD'];
 $body   = file_get_contents('php://input');
+$contentType = $_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '';
+$rebuildReport = $method === 'POST'
+    && parse_url($uri, PHP_URL_PATH) === '/api/issue-reports'
+    && stripos($contentType, 'multipart/form-data') === 0
+    && ($body === false || $body === '');
+
+if ($rebuildReport) {
+    // PHP may consume the multipart POST before the relay can read its raw body.
+    $body = [];
+    foreach (['category', 'title', 'description'] as $field) {
+        if (isset($_POST[$field]) && is_string($_POST[$field])) {
+            $body[$field] = $_POST[$field];
+        }
+    }
+    $image = $_FILES['image'] ?? null;
+    if ($image && $image['error'] !== UPLOAD_ERR_NO_FILE) {
+        if ($image['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($image['tmp_name'])) {
+            $tooLarge = in_array($image['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true);
+            http_response_code($tooLarge ? 413 : 400);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => $tooLarge ? 'The image exceeds the server upload limit.' : 'The image could not be uploaded.']);
+            exit;
+        }
+        $body['image'] = new CURLFile($image['tmp_name'], 'application/octet-stream', 'screenshot');
+    }
+    if (!$body) {
+        http_response_code(400);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'The server could not read the report form. Check the server POST size limit.']);
+        exit;
+    }
+}
 
 // Forward request headers
 $headers = [];
 foreach ($_SERVER as $k => $v) {
     if (strpos($k, 'HTTP_') === 0) {
         $name = str_replace('_', '-', substr($k, 5));
-        if (in_array($name, ['HOST', 'CONNECTION', 'ACCEPT-ENCODING', 'EXPECT', 'CONTENT-LENGTH'], true)) continue;
+        if (in_array($name, ['HOST', 'CONNECTION', 'ACCEPT-ENCODING', 'EXPECT', 'CONTENT-LENGTH', 'CONTENT-TYPE'], true)) continue;
         $headers[] = "$name: $v";
     }
 }
-if (!empty($_SERVER['CONTENT_TYPE'])) {
-    $headers[] = 'Content-Type: ' . $_SERVER['CONTENT_TYPE'];
+if (!$rebuildReport && $contentType !== '') {
+    $headers[] = 'Content-Type: ' . $contentType;
 }
 $headers[] = 'Host: ' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
 $headers[] = 'X-Forwarded-For: ' . ($_SERVER['REMOTE_ADDR'] ?? '');
@@ -42,7 +74,7 @@ curl_setopt_array($ch, [
         return strlen($line);
     },
 ]);
-if ($body !== '' && !in_array($method, ['GET', 'HEAD'], true)) {
+if ($body !== false && $body !== '' && !in_array($method, ['GET', 'HEAD'], true)) {
     curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
 }
 if ($method === 'HEAD') {

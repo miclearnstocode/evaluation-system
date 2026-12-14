@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api";
 
 const navigationGroups = [
-  { label: "Overview", links: [["Dashboard", "/admin/dashboard"]] },
+  { label: "Overview", links: [["Dashboard", "/admin/dashboard"], ["Evaluator Statistics", "/admin/evaluator-statistics"]] },
   {
     label: "Setup",
     links: [
@@ -27,6 +27,7 @@ const navigationGroups = [
 ] as const;
 
 const superAdminNavigationGroups = [
+  { label: "Overview", links: [["Evaluator Statistics", "/super_admin/evaluator-statistics"]] },
   {
     label: "Setup",
     links: [

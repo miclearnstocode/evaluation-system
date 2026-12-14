@@ -21,7 +21,7 @@ type MembershipOption = {
 };
 type RegistrationOptions = {
   position_roles: SelectOption[];
-  locations: { code: string; name: string }[];
+  locations: { id: number; code: string; name: string }[];
   service_years: SelectOption[];
   memberships: MembershipOption[];
   office_sections: { target_type: TargetType; label: string; offices: MembershipOption[] }[];
@@ -42,12 +42,16 @@ const facultyOfficeOrder: Record<TargetType, number> = {
   office: 6,
 };
 
-const bacOnlyRoles = new Set(["campus_administrator_satellite_director", "director"]);
-const bacOfficeCodes = new Set(["BAC", "DIR_BAC"]);
+const leadershipOfficeTypes: Partial<Record<string, readonly TargetType[]>> = {
+  director: ["director", "rde_director"],
+  vice_president: ["vice_president"],
+  campus_administrator_satellite_director: ["campus_administrator", "satellite_college_director"],
+};
 
 function officeAvailable(office: MembershipOption, role: string, campus: string) {
-  if (bacOnlyRoles.has(role)) {
-    return office.target_type === "director" && bacOfficeCodes.has(office.unit_code);
+  const allowedTypes = leadershipOfficeTypes[role];
+  if (allowedTypes && !allowedTypes.includes(office.target_type)) {
+    return false;
   }
 
   if (role === "teaching_faculty" && office.target_type === "vice_president") {
@@ -61,9 +65,6 @@ function officeAvailable(office: MembershipOption, role: string, campus: string)
   const isCampusOffice =
     office.target_type === "campus_administrator" ||
     office.target_type === "satellite_college_director";
-  if (role === "vice_president" && (isCampusOffice || office.target_type === "vice_president")) {
-    return false;
-  }
   if (isCampusOffice) {
     return campus !== "" && office.campus_code === campus;
   }
@@ -106,7 +107,9 @@ export default function RegisterPage() {
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [positionRole, setPositionRole] = useState("");
   const [selectedOfficeCodes, setSelectedOfficeCodes] = useState<string[]>([]);
-  const [locationCode, setLocationCode] = useState("");
+  const [selectedLocationCode, setLocationCode] = useState("");
+  const centralOfficeCode = options?.locations.find(location => location.id === 28)?.code ?? "";
+  const locationCode = positionRole === "vice_president" ? centralOfficeCode : selectedLocationCode;
   const [yearsOfService, setYearsOfService] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -398,7 +401,7 @@ export default function RegisterPage() {
                           value={positionRole}
                           onChange={(event) => {
                             setPositionRole(event.target.value);
-                            retainAvailableOffices(event.target.value, locationCode);
+                            retainAvailableOffices(event.target.value, event.target.value === "vice_president" ? centralOfficeCode : selectedLocationCode);
                             if (event.target.value === "student_leader") {
                               setYearsOfService("");
                             }
@@ -419,6 +422,7 @@ export default function RegisterPage() {
                         </label>
                         <select
                           id="campus-location"
+                          disabled={positionRole === "vice_president"}
                           value={locationCode}
                           onChange={(event) => {
                             setLocationCode(event.target.value);
@@ -428,7 +432,7 @@ export default function RegisterPage() {
                           className={fieldClassName}
                         >
                           <option value="">Choose your campus/location</option>
-                          {options.locations.map((location) => (
+                          {options.locations.filter(location => positionRole !== "vice_president" || location.id === 28).map((location) => (
                             <option key={location.code} value={location.code}>{location.name}</option>
                           ))}
                         </select>
@@ -556,7 +560,7 @@ export default function RegisterPage() {
                     </label>
                     <button
                       type="submit"
-                      disabled={loading || loadingOptions || !options.locations.length || !acceptedTerms}
+                      disabled={loading || loadingOptions || !locationCode || !acceptedTerms}
                       className="group flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0F9D8A] to-[#0C8575] px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {loading ? (

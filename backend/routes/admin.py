@@ -11,6 +11,34 @@ else:
 
 bp = Blueprint("admin_api", __name__)
 
+
+@bp.get("/api/admin/evaluator-statistics")
+@require_role()
+def evaluator_statistics():
+    if request_user()["role"] not in {"admin", "super_admin"}:
+        raise ApiError("You do not have permission to access this resource.", 403)
+    with connection("admin") as conn:
+        cursor = conn.cursor(dictionary=True)
+        try:
+            rows = fetch_all(
+                cursor,
+                "SELECT c.id, COALESCE(c.name, 'Unassigned') AS name, u.position_role, COUNT(*) AS total "
+                "FROM users u LEFT JOIN campuses c ON u.campus_id = c.id "
+                "WHERE u.role = 'evaluator' GROUP BY c.id, c.name, u.position_role "
+                "ORDER BY name, c.id, u.position_role",
+            )
+        finally:
+            cursor.close()
+    campuses = {}
+    for row in rows:
+        campus = campuses.setdefault(row["id"], {
+            "id": row["id"], "name": row["name"], "total": 0, "roles": [],
+        })
+        campus["roles"].append({"position_role": row["position_role"], "total": row["total"]})
+        campus["total"] += row["total"]
+    return jsonify(campuses=list(campuses.values()))
+
+
 TARGET_ENTITIES = {
     "vice_president": ("vice_presidents", "vice_president_id", False),
     "campus_administrator": ("campus_administrators", "campus_administrator_id", True),

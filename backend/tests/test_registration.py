@@ -1,5 +1,6 @@
 import unittest
 from unittest.mock import patch
+from backend.core import ApiError
 
 from backend.eligibility import _registration_policy_allows
 from backend.routes.evaluator import _has_evaluator_target_access
@@ -13,10 +14,12 @@ class RegistrationProfileTests(unittest.TestCase):
             "active": 1,
             "evaluator_roles": "teaching_faculty,director",
         }
-        with patch("backend.routes.evaluator.fetch_one") as fetch:
+        with patch("backend.routes.evaluator.fetch_one") as fetch, patch(
+            "backend.routes.evaluator.fetch_all", return_value=[]
+        ):
             for role in ("teaching_faculty", "director"):
                 with self.subTest(role=role):
-                    self.assertTrue(_has_evaluator_target_access(None, {"position_role": role}, office))
+                    self.assertTrue(_has_evaluator_target_access(None, {"id": 7, "position_role": role}, office))
             for role in ("student_leader", "non_teaching_staff", None):
                 with self.subTest(role=role):
                     self.assertFalse(_has_evaluator_target_access(None, {"position_role": role}, office))
@@ -28,6 +31,14 @@ class RegistrationProfileTests(unittest.TestCase):
                 None, {"position_role": "teaching_faculty"}, {**office, "active": 0}
             ))
             fetch.assert_not_called()
+
+    def test_leadership_roles_cannot_evaluate_their_assigned_target(self):
+        with patch("backend.routes.evaluator.fetch_all", return_value=[{"target_id": 14}]):
+            for role in ("campus_administrator_satellite_director", "director", "vice_president"):
+                with self.subTest(role=role), self.assertRaises(ApiError):
+                    _has_evaluator_target_access(
+                        None, {"id": 7, "position_role": role}, {"id": 14, "target_type": "director", "active": 1}
+                    )
 
     def test_campus_leadership_access_is_limited_to_the_evaluators_campus(self):
         target = {

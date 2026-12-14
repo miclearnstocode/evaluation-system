@@ -18,6 +18,9 @@ CENTRAL_OFFICE_CAMPUS_ID = 28
 LEADERSHIP_TARGET_TYPES = ("director", "vice_president", "rde_director")
 CENTRAL_OFFICE_TARGET_TYPES = (*LEADERSHIP_TARGET_TYPES, "office")
 CAMPUS_LEADERSHIP_TARGET_TYPES = ("campus_administrator", "satellite_college_director")
+SELF_EVALUATION_RESTRICTED_ROLES = {
+    "campus_administrator_satellite_director", "director", "vice_president",
+}
 STUDENT_LEADER_TARGET_CODES = {
     "director": (
         "STUDENT_AFFAIRS", "SPORTS", "CULTURAL", "INTERNATIONAL_AFFAIRS",
@@ -26,6 +29,16 @@ STUDENT_LEADER_TARGET_CODES = {
     ),
     "rde_director": ("RESEARCH_OFFICE", "EXTENSION_OFFICE"),
 }
+
+
+def _exclude_assigned_offices(cursor: Any, user: dict[str, Any]) -> set[int]:
+    if user.get("position_role") not in SELF_EVALUATION_RESTRICTED_ROLES:
+        return set()
+    return {
+        row["target_id"] for row in fetch_all(
+            cursor, "SELECT target_id FROM user_office_assignments WHERE user_id = %s", (user["id"],),
+        )
+    }
 
 
 def _target_access_error(user: dict[str, Any], target: dict[str, Any]) -> ApiError:
@@ -81,6 +94,8 @@ def _has_evaluator_target_access(
     user: dict[str, Any],
     target: dict[str, Any],
 ) -> bool:
+    if (target.get("id") or target.get("target_id")) in _exclude_assigned_offices(cursor, user):
+        raise ApiError("You cannot evaluate an office you are assigned to.", 403)
     if user.get("position_role") == "student_leader" and target.get("target_type") in STUDENT_LEADER_TARGET_CODES:
         return bool(target.get("active")) and target.get("code") in STUDENT_LEADER_TARGET_CODES[target["target_type"]]
     if user.get("campus_id") == CENTRAL_OFFICE_CAMPUS_ID:
@@ -198,6 +213,8 @@ def evaluator_targets():
             targets = [
                 target for target in targets if target["target_type"] not in STUDENT_LEADER_TARGET_CODES
             ] + _student_leader_director_targets(cursor)
+        excluded_targets = _exclude_assigned_offices(cursor, user)
+        targets = [target for target in targets if target["target_id"] not in excluded_targets]
         open_cycles = [
             cycle
             for cycle in cycles

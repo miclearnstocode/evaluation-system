@@ -49,8 +49,11 @@ STUDENT_LEADER_DIRECTOR_CODES = {
     "DIR_SAS", "DIR_SPORTS", "DIR_CULTURAL",
 }
 
-BAC_ONLY_ROLES = {"campus_administrator_satellite_director", "director"}
-BAC_OFFICE_CODES = {"BAC", "DIR_BAC"}
+LEADERSHIP_OFFICE_TYPES = {
+    "director": {"director", "rde_director"},
+    "vice_president": {"vice_president"},
+    "campus_administrator_satellite_director": {"campus_administrator", "satellite_college_director"},
+}
 STUDENT_CAPSU_EMAIL = re.compile(r"[^@\s]+@student\.capsu\.edu\.ph", re.IGNORECASE)
 
 
@@ -270,7 +273,7 @@ def registration_options():
         cursor = conn.cursor(dictionary=True)
         locations = fetch_all(
             cursor,
-            "SELECT location_code AS code, name FROM campuses WHERE active = 1 ORDER BY name",
+            "SELECT id, location_code AS code, name FROM campuses WHERE active = 1 ORDER BY name",
         )
 
         memberships = []
@@ -408,6 +411,8 @@ def register():
             )
             if not campus:
                 raise ApiError("Select a valid campus or office location.")
+            if position_role == "vice_president" and campus["id"] != 28:
+                raise ApiError("Vice Presidents must select Central Office.")
 
             offices_by_code = {}
             if office_unit_codes:
@@ -445,14 +450,9 @@ def register():
                 raise ApiError("One of the selected Offices/Units is unavailable.", 409)
             for code in office_unit_codes:
                 office = offices_by_code[code][0]
-                if position_role in BAC_ONLY_ROLES and (
-                    office["target_type"] != "director" or code not in BAC_OFFICE_CODES
-                ):
-                    raise ApiError("Only the Office of the Bids and Awards Committee (BAC) is available for this position.")
-                if position_role == "vice_president" and office["target_type"] in {
-                    "vice_president", "campus_administrator", "satellite_college_director"
-                }:
-                    raise ApiError("Select a Director, RDE Director, or RDE Center office for this position.")
+                allowed_types = LEADERSHIP_OFFICE_TYPES.get(position_role)
+                if allowed_types is not None and office["target_type"] not in allowed_types:
+                    raise ApiError("Select an office or unit that matches your position.")
                 campus_matches = office["campus_id"] == campus["id"]
                 if office["campus_id"] is not None and not campus_matches:
                     raise ApiError("Select the campus office for your chosen campus.")

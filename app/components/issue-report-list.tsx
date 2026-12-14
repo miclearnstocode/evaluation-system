@@ -1,3 +1,7 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../lib/api";
 
 const categoryLabels = {
@@ -22,29 +26,55 @@ const dateFormat = new Intl.DateTimeFormat("en-PH", {
 });
 
 export default function IssueReportList({ reports }: { reports: IssueReport[] }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = useState<IssueReport | null>(null);
+  const [imageStatus, setImageStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (selected && dialog && !dialog.open) dialog.showModal();
+  }, [selected]);
+
   if (reports.length === 0) return <p className="text-sm text-slate-600">No reports yet.</p>;
   return (
-    <ul className="space-y-3">
-      {reports.map(report => (
-        <li key={report.id}>
-          <details className="rounded-xl border border-slate-200 bg-white p-4">
-            <summary className="cursor-pointer wrap-anywhere text-sm font-semibold text-[#15324C]">
-              {report.title}
-              <span className="mt-1 block text-xs font-normal text-slate-600">
-                {categoryLabels[report.category]} · <time dateTime={report.created_at}>{dateFormat.format(new Date(report.created_at))}</time>
-                {report.reporter_email && <> · {report.reporter_email}</>}
-              </span>
-            </summary>
-            <p className="mt-3 whitespace-pre-wrap wrap-anywhere border-t border-slate-100 pt-3 text-sm leading-6 text-slate-700">{report.description}</p>
-            {!!report.has_image && (
-              <a href={apiUrl(`/api/admin/issue-reports/${report.id}/image`)} target="_blank" rel="noopener noreferrer"
-                className="mt-3 inline-block text-sm font-semibold text-teal-800 underline">
-                Open attached image
-              </a>
-            )}
-          </details>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-3">
+        {reports.map(report => (
+          <li key={report.id}>
+            <details className="rounded-xl border border-slate-200 bg-white p-4">
+              <summary className="cursor-pointer wrap-anywhere text-sm font-semibold text-[#15324C]">
+                {report.title}
+                <span className="mt-1 block text-xs font-normal text-slate-600">
+                  {categoryLabels[report.category]} · <time dateTime={report.created_at}>{dateFormat.format(new Date(report.created_at))}</time>
+                  {report.reporter_email && <> · {report.reporter_email}</>}
+                </span>
+              </summary>
+              <p className="mt-3 whitespace-pre-wrap wrap-anywhere border-t border-slate-100 pt-3 text-sm leading-6 text-slate-700">{report.description}</p>
+              {!!report.has_image && (
+                <button type="button" aria-haspopup="dialog" onClick={() => { setImageStatus("loading"); setSelected(report); }}
+                  className="mt-3 inline-block text-sm font-semibold text-teal-800 underline">
+                  Open attached image
+                </button>
+              )}
+            </details>
+          </li>
+        ))}
+      </ul>
+      <dialog ref={dialogRef} aria-labelledby="issue-image-title" onClose={() => setSelected(null)}
+        className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl backdrop:bg-slate-950/60 sm:p-6">
+        <header className="mb-4 flex items-start justify-between gap-4">
+          <h2 id="issue-image-title" className="wrap-anywhere text-lg font-bold text-[#15324C]">{selected?.title} · Attachment</h2>
+          <button type="button" onClick={() => dialogRef.current?.close()} className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Close</button>
+        </header>
+        {imageStatus === "loading" && <p role="status" className="text-sm text-slate-600">Loading image…</p>}
+        {imageStatus === "error" && <p role="alert" className="text-sm text-red-800">The attachment could not be loaded.</p>}
+        {selected && imageStatus !== "error" && (
+          <Image key={selected.id} src={apiUrl(`/api/admin/issue-reports/${selected.id}/image`)}
+            alt={`Attachment for ${selected.title}`} width={1200} height={800} unoptimized
+            onLoad={() => setImageStatus("ready")} onError={() => setImageStatus("error")}
+            className={`mx-auto h-auto max-h-[72dvh] w-auto max-w-full object-contain ${imageStatus === "loading" ? "invisible absolute" : ""}`} />
+        )}
+      </dialog>
+    </>
   );
 }
