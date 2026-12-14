@@ -104,6 +104,15 @@ class RegistrationCursor:
 
     def fetchall(self):
         selected_codes = self.executed[-1][1][1:]
+        if "FROM `offices`" in self.query and "CENTRAL_OFFICE_1" in selected_codes:
+            return [{
+                "source_id": 1,
+                "code": "CENTRAL_OFFICE_1",
+                "campus_id": None,
+                "campus_is_central": None,
+                "target_id": 211,
+                "target_active": 1,
+            }]
         if "FROM `vice_presidents`" in self.query and "VP_ACADEMIC" in selected_codes:
             return [{
                 "source_id": 1,
@@ -334,7 +343,7 @@ class LoginFlowTests(unittest.TestCase):
 
 
 class RegistrationFlowTests(unittest.TestCase):
-    def test_registration_options_return_all_41_offices_without_role_filtering(self):
+    def test_registration_options_include_central_offices_without_role_filtering(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = RegistrationConnection()
         sections = [
@@ -344,6 +353,7 @@ class RegistrationFlowTests(unittest.TestCase):
             ("rde_directors", "RDE Directors", 2),
             ("rde_center_directors", "RDE Center", 7),
             ("directors", "Director", 19),
+            ("offices", "Central Offices", 12),
         ]
 
         @contextmanager
@@ -357,6 +367,8 @@ class RegistrationFlowTests(unittest.TestCase):
                         {"code": f"{table}_{index}", "name": f"{label} {index}"}
                         for index in range(count)
                     ]
+                    if table == "offices":
+                        self.assertIn("t.is_central = 1 AND t.active = 1", query)
                     if table == "campus_administrators":
                         self.assertIn("c.location_code AS campus_code", query)
                         rows[2]["campus_code"] = "BURIAS"
@@ -372,7 +384,7 @@ class RegistrationFlowTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
-        self.assertEqual(len(data["memberships"]), 41)
+        self.assertEqual(len(data["memberships"]), 53)
         burias = next(office for office in data["memberships"] if office["campus_code"] == "BURIAS")
         self.assertEqual(burias["unit_code"], "campus_administrators_2")
         self.assertTrue(burias["student_leader_available"])
@@ -425,6 +437,36 @@ class RegistrationFlowTests(unittest.TestCase):
         self.assertIn("vice_president_id", target_query)
         self.assertEqual(target_params, ("vice_president", 1, None, True))
         self.assertEqual(connection.db_cursor.batch_executed[0][1], [(42, 101)])
+
+    def test_registration_saves_existing_central_office_target(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = RegistrationConnection()
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.routes.auth.connection", fake_connection):
+            response = app.test_client().post(
+                "/api/auth/register",
+                json={
+                    "email": "records@capsu.edu.ph",
+                    "password": "secure-password-123",
+                    "first_name": "Ada",
+                    "last_name": "Lovelace",
+                    "position_role": "non_teaching_staff",
+                    "office_unit_codes": ["CENTRAL_OFFICE_1"],
+                    "location_code": "MAIN",
+                    "years_of_service": "1_5",
+                },
+            )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(connection.committed)
+        self.assertEqual(connection.db_cursor.batch_executed[0][1], [(42, 211)])
+        self.assertFalse(any(
+            "INSERT INTO targets" in query for query, _ in connection.db_cursor.executed
+        ))
 
     def test_authenticated_user_lookup_reads_role_for_assignment_eligibility(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})

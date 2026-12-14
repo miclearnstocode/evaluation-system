@@ -33,6 +33,7 @@ OFFICE_SOURCES = [
     ("rde_director", "rde_directors", False, "rde_director_id"),
     ("rde_center_director", "rde_center_directors", False, "rde_center_director_id"),
     ("director", "directors", False, "director_id"),
+    ("office", "offices", False, "office_id"),
 ]
 
 OFFICE_SECTION_LABELS = {
@@ -42,6 +43,7 @@ OFFICE_SECTION_LABELS = {
     "rde_director": "RDE Directors",
     "rde_center_director": "RDE Center",
     "director": "Director",
+    "office": "Central Offices",
 }
 
 STUDENT_LEADER_DIRECTOR_CODES = {
@@ -283,7 +285,14 @@ def registration_options():
 
         for target_type, table, has_campus, _ in OFFICE_SOURCES:
             category = "campus_office" if has_campus else "central_admin"
-            if has_campus:
+            if target_type == "office":
+                rows = fetch_all(
+                    cursor,
+                    "SELECT office.code, office.title AS name FROM `offices` office "
+                    "JOIN targets t ON t.office_id = office.id AND t.target_type = 'office' "
+                    "WHERE t.is_central = 1 AND t.active = 1 ORDER BY office.title",
+                )
+            elif has_campus:
                 rows = fetch_all(
                     cursor,
                     f"SELECT office.code, office.title AS name, c.location_code AS campus_code "
@@ -428,6 +437,7 @@ def register():
                         if has_campus
                         else "NULL AS campus_id, NULL AS campus_is_central, "
                     )
+                    central_filter = " AND t.is_central = 1" if target_type == "office" else ""
                     rows = fetch_all(
                         cursor,
                         f"SELECT office.id AS source_id, office.code, {campus_columns}"
@@ -435,7 +445,7 @@ def register():
                         f"FROM `{table}` office {campus_join}"
                         f"LEFT JOIN targets t ON t.{reference_column} = office.id "
                         "AND t.target_type = %s "
-                        f"WHERE office.code IN ({placeholders})",
+                        f"WHERE office.code IN ({placeholders}){central_filter}",
                         (target_type, *office_unit_codes),
                     )
                     for row in rows:

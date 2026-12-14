@@ -145,10 +145,24 @@ export default function RegisterPage() {
     };
   }, []);
 
-  const officeSections = (options?.office_sections ?? []).map((section) => ({
-    ...section,
-    offices: section.offices.filter((office) => officeAvailable(office, positionRole, locationCode)),
-  })).filter((section) => section.offices.length > 0);
+  const sectionsByType = new Map<TargetType, RegistrationOptions["office_sections"][number]>();
+  for (const section of options?.office_sections ?? []) {
+    const offices = section.offices.filter((office) => officeAvailable(office, positionRole, locationCode));
+    if (offices.length === 0) continue;
+
+    const sectionType = section.target_type === "office" ? "director" : section.target_type;
+    const existing = sectionsByType.get(sectionType);
+    if (existing) {
+      existing.offices.push(...offices);
+    } else {
+      sectionsByType.set(sectionType, {
+        target_type: sectionType,
+        label: sectionType === "director" ? "Central Admin Offices" : section.label,
+        offices,
+      });
+    }
+  }
+  const officeSections = [...sectionsByType.values()];
   if (positionRole === "teaching_faculty") {
     officeSections.sort((first, second) =>
       facultyOfficeOrder[first.target_type] - facultyOfficeOrder[second.target_type],
@@ -478,7 +492,7 @@ export default function RegisterPage() {
                             {officeSections.map(({ target_type, label, offices }) => (
                               <fieldset key={target_type}>
                                 <legend className="mb-2 text-sm font-semibold text-slate-700">
-                                  {target_type === "director" ? "Central Admin Offices" : label}
+                                  {label}
                                 </legend>
                                 <div className="grid gap-2 sm:grid-cols-2">
                                   {offices.map((office) => {

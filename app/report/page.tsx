@@ -89,7 +89,7 @@ export default function ReportPage() {
                       <option value="recommendation">Recommendation</option>
                     </select>
                   </label>
-                  <label className="block text-sm font-semibold">Title
+                  <label className="block text-sm font-semibold">Subject
                     <input name="title" className={field} required maxLength={120} />
                   </label>
                   <label className="block text-sm font-semibold">What happened?
