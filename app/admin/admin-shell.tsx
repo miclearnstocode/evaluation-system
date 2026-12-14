@@ -191,7 +191,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
               height={44}
               className="h-11 w-11 shrink-0 rounded-lg object-contain"
             />
-            <span className="text-sm font-semibold leading-tight">CAPSU Evaluation Portal</span>
+            <span className="text-sm font-semibold leading-tight">CAPSU Evaluation System</span>
           </Link>
           <div className="min-h-0 flex-1 overflow-y-auto py-2">
             <AdminNavigation currentPath={currentPath} audience={audience} />
@@ -236,7 +236,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
                   <AdminNavigation currentPath={currentPath} audience={audience} onNavigate={() => setMobileMenuPath(null)} />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-slate-500 md:hidden">CAPSU Evaluation Portal</p>
+                  <p className="truncate text-xs font-medium text-slate-500 md:hidden">CAPSU Evaluation System</p>
                   <p className="truncate text-sm font-bold text-[#1F3A5F] sm:text-base">{consoleTitle}</p>
                 </div>
               </div>

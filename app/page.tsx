@@ -86,7 +86,7 @@ export default function LoginPage() {
             <div className="relative">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-100 ring-1 ring-white/20">
                 <span className="h-1.5 w-1.5 rounded-full bg-teal-300" aria-hidden="true" />
-                CAPSU Evaluation Portal
+                CAPSU Evaluation System
               </span>
               <h1 className="mt-5 text-3xl font-bold leading-tight tracking-tight xl:text-4xl">
                 Your feedback helps us improve.

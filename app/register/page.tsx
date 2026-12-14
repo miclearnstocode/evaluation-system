@@ -477,7 +477,9 @@ export default function RegisterPage() {
                           <div className="max-h-72 space-y-4 overflow-y-auto pr-1">
                             {officeSections.map(({ target_type, label, offices }) => (
                               <fieldset key={target_type}>
-                                <legend className="mb-2 text-sm font-semibold text-slate-700">{label}</legend>
+                                <legend className="mb-2 text-sm font-semibold text-slate-700">
+                                  {target_type === "director" ? "Central Admin Offices" : label}
+                                </legend>
                                 <div className="grid gap-2 sm:grid-cols-2">
                                   {offices.map((office) => {
                                     const checked = selectedOfficeCodes.includes(office.unit_code);

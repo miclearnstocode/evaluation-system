@@ -41,21 +41,23 @@ export default function IssueReportList({ reports }: { reports: IssueReport[] })
       <ul className="space-y-3">
         {reports.map(report => (
           <li key={report.id}>
-            <details className="rounded-xl border border-slate-200 bg-white p-4">
-              <summary className="cursor-pointer wrap-anywhere text-sm font-semibold text-[#15324C]">
+            <details className="rounded-xl border border-slate-200 bg-white">
+              <summary className="block w-full cursor-pointer list-none wrap-anywhere rounded-xl p-4 text-sm font-semibold text-[#15324C] hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
                 {report.title}
                 <span className="mt-1 block text-xs font-normal text-slate-600">
                   {categoryLabels[report.category]} · <time dateTime={report.created_at}>{dateFormat.format(new Date(report.created_at))}</time>
                   {report.reporter_email && <> · {report.reporter_email}</>}
                 </span>
               </summary>
-              <p className="mt-3 whitespace-pre-wrap wrap-anywhere border-t border-slate-100 pt-3 text-sm leading-6 text-slate-700">{report.description}</p>
-              {!!report.has_image && (
-                <button type="button" aria-haspopup="dialog" onClick={() => { setImageStatus("loading"); setSelected(report); }}
-                  className="mt-3 inline-block text-sm font-semibold text-teal-800 underline">
-                  Open attached image
-                </button>
-              )}
+              <div className="border-t border-slate-100 p-4">
+                <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-6 text-slate-700">{report.description}</p>
+                {!!report.has_image && (
+                  <button type="button" aria-haspopup="dialog" onClick={() => { setImageStatus("loading"); setSelected(report); }}
+                    className="mt-3 inline-block text-sm font-semibold text-teal-800 underline">
+                    Open attached image
+                  </button>
+                )}
+              </div>
             </details>
           </li>
         ))}
