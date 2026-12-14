@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
-import { TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
+import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
 
 const OFFICE_EVALUATOR_ROLE_LABELS = {
   teaching_faculty: "Teaching Faculty",
@@ -28,6 +28,7 @@ type CatalogRow = {
   email?: string;
   campus_id?: number;
   campus_name?: string | null;
+  office_head_name?: string | null;
   office_type?: TargetType;
   target_type?: TargetType;
   evaluator_roles?: OfficeEvaluatorRole[];
@@ -244,7 +245,15 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
         <select
           required={required}
           value={form[name] ?? ""}
-          onChange={(event) => setForm((current) => ({ ...current, [name]: event.target.value }))}
+          onChange={(event) => {
+            const value = event.target.value;
+            setForm(current => {
+              if (name === "target_type" && value === "office") {
+                return { ...current, target_type: value, campus_id: "28" };
+              }
+              return { ...current, [name]: value };
+            });
+          }}
           className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition focus:border-[#0F9D8A] focus:ring-2 focus:ring-[#0F9D8A]/20"
         >
           <option value="" disabled>Select…</option>
@@ -323,9 +332,9 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
     const search = isCampusCatalog ? "" : targetSearch.trim().toLowerCase();
     const searchTerms = search ? search.split(/\s+/) : [];
     const visibleItems = searchTerms.length ? items.filter(item => {
-      const location = item.campus_name ?? (item.is_central ? "Central" : "University-wide");
+      const location = getTargetLocationLabel(item.campus_name ?? null, Boolean(item.is_central));
       const category = item.target_type ? TARGET_TYPE_LABELS[item.target_type] : "";
-      const text = [item.name, item.code, category, location].join(" ").toLowerCase();
+      const text = [item.name, item.code, item.office_head_name, category, location].join(" ").toLowerCase();
       return searchTerms.every(term => text.includes(term));
     }) : items;
 
@@ -403,7 +412,8 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                       ) : (
                         <>
                           {item.target_type && <p>{TARGET_TYPE_LABELS[item.target_type]}</p>}
-                          <p>{item.campus_name ?? (item.is_central ? "Central" : "University-wide")}</p>
+                          {item.office_head_name && <p>{item.office_head_name}</p>}
+                          <p>{getTargetLocationLabel(item.campus_name ?? null, Boolean(item.is_central))}</p>
                           {item.evaluator_roles && (
                             <p>Eligible evaluator roles: {item.evaluator_roles.map(role => OFFICE_EVALUATOR_ROLE_LABELS[role]).join(", ")}</p>
                           )}

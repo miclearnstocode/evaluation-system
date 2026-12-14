@@ -11,5 +11,5 @@ export const TARGET_TYPE_LABELS = {
 export type TargetType = keyof typeof TARGET_TYPE_LABELS;
 
 export function getTargetLocationLabel(campusName: string | null, isCentral: boolean) {
-  return campusName ?? (isCentral ? "Central" : "University-wide");
+  return campusName?.trim() || (isCentral ? "Central" : "Campus not assigned");
 }

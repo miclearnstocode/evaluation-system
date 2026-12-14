@@ -214,8 +214,9 @@ def list_offices():
         rows = fetch_all(
             cursor,
             "SELECT tc.id, tc.campus_id, tc.name, tc.is_central, "
-            "tc.target_type AS office_type, tc.active, o.evaluator_roles, "
-            "c.name AS campus_name FROM target_catalog tc "
+            "tc.target_type AS office_type, tc.active, CAST(o.evaluator_roles AS CHAR) AS evaluator_roles, "
+            "CASE WHEN (tc.target_type = 'office' AND LEFT(tc.code, 15) = 'CENTRAL_OFFICE_') OR (tc.target_type = 'director' AND tc.code IN ('BAC', 'DIR_BAC')) THEN 'Central Office' ELSE c.name END AS campus_name, t.office_head_name FROM target_catalog tc "
+            "JOIN targets t ON t.id = tc.id "
             "LEFT JOIN campuses c ON c.id = tc.campus_id "
             "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
             "ORDER BY c.name, tc.name",
@@ -224,7 +225,9 @@ def list_offices():
     for row in rows:
         roles = row.pop("evaluator_roles")
         if row["office_type"] == "office":
-            row["evaluator_roles"] = roles.split(",") if roles else []
+            if isinstance(roles, str):
+                roles = roles.split(",") if roles else []
+            row["evaluator_roles"] = sorted(roles or ())
     return jsonify(items=rows)
 
 
@@ -239,6 +242,8 @@ def create_office():
         target_type = "director" if payload.get("office_type") == "central_admin" else "satellite_college_director"
     if not name or len(name) > 255 or not isinstance(target_type, str) or target_type not in TARGET_ENTITIES:
         raise ApiError("A valid target name and type are required.")
+    if target_type == "office" and campus_id is None:
+        campus_id = 28
     evaluator_roles = payload.get("evaluator_roles")
     if target_type == "office" and (
         not isinstance(evaluator_roles, list)

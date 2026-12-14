@@ -62,7 +62,7 @@ def _central_office_targets(cursor: Any, user: dict[str, Any], target_id: int | 
     placeholders = ", ".join(["%s"] * len(CENTRAL_OFFICE_TARGET_TYPES))
     query = (
         "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-        "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "t.office_head_name, tc.name AS target_name, CASE WHEN (tc.target_type = 'office' AND LEFT(tc.code, 15) = 'CENTRAL_OFFICE_') OR (tc.target_type = 'director' AND tc.code IN ('BAC', 'DIR_BAC')) THEN 'Central Office' ELSE c.name END AS campus_name "
         "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
         "LEFT JOIN campuses c ON c.id = tc.campus_id "
         "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
@@ -80,8 +80,8 @@ def _load_evaluator_target(cursor: Any, target_id: int) -> dict[str, Any] | None
     return fetch_one(
         cursor,
         "SELECT tc.id, tc.target_type, tc.code, tc.campus_id, tc.is_central, "
-        "t.office_head_name, tc.name AS target_name, c.name AS campus_name, "
-        "tc.active, c.active AS campus_active, o.evaluator_roles "
+        "t.office_head_name, tc.name AS target_name, CASE WHEN (tc.target_type = 'office' AND LEFT(tc.code, 15) = 'CENTRAL_OFFICE_') OR (tc.target_type = 'director' AND tc.code IN ('BAC', 'DIR_BAC')) THEN 'Central Office' ELSE c.name END AS campus_name, "
+        "tc.active, c.active AS campus_active, CAST(o.evaluator_roles AS CHAR) AS evaluator_roles "
         "FROM target_catalog tc JOIN targets t ON t.id = tc.id LEFT JOIN campuses c ON c.id = tc.campus_id "
         "LEFT JOIN offices o ON tc.target_type = 'office' AND o.id = tc.target_ref_id "
         "WHERE tc.id = %s",
@@ -112,10 +112,13 @@ def _has_evaluator_target_access(
         )
     if target.get("target_type") == "office":
         position_role = user.get("position_role")
+        roles = target["evaluator_roles"]
+        if isinstance(roles, str):
+            roles = roles.split(",")
         return (
             bool(target["active"])
             and position_role in OFFICE_EVALUATOR_ROLES
-            and position_role in (target["evaluator_roles"] or "").split(",")
+            and position_role in (roles or ())
         )
     if target.get("target_type") in LEADERSHIP_TARGET_TYPES:
         return bool(target.get("active"))
@@ -134,7 +137,7 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
     targets = fetch_all(
         cursor,
         "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-        "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "t.office_head_name, tc.name AS target_name, CASE WHEN (tc.target_type = 'office' AND LEFT(tc.code, 15) = 'CENTRAL_OFFICE_') OR (tc.target_type = 'director' AND tc.code IN ('BAC', 'DIR_BAC')) THEN 'Central Office' ELSE c.name END AS campus_name "
         "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
         "LEFT JOIN campuses c ON c.id = tc.campus_id "
         "WHERE tc.active = 1 AND tc.target_type <> 'office' AND ("
@@ -149,7 +152,7 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
         campus_targets = fetch_all(
             cursor,
             "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-            "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+            "t.office_head_name, tc.name AS target_name, CASE WHEN (tc.target_type = 'office' AND LEFT(tc.code, 15) = 'CENTRAL_OFFICE_') OR (tc.target_type = 'director' AND tc.code IN ('BAC', 'DIR_BAC')) THEN 'Central Office' ELSE c.name END AS campus_name "
             "FROM target_catalog tc JOIN targets t ON t.id = tc.id JOIN campuses c ON c.id = tc.campus_id "
             "WHERE tc.target_type IN (%s, %s) AND tc.campus_id = %s "
             "AND tc.active = 1 AND c.active = 1 ORDER BY tc.name",
@@ -165,7 +168,7 @@ def _assigned_evaluation_targets(cursor: Any, user: dict[str, Any]) -> list[dict
         targets.extend(fetch_all(
             cursor,
             "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-            "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+            "t.office_head_name, tc.name AS target_name, CASE WHEN (tc.target_type = 'office' AND LEFT(tc.code, 15) = 'CENTRAL_OFFICE_') OR (tc.target_type = 'director' AND tc.code IN ('BAC', 'DIR_BAC')) THEN 'Central Office' ELSE c.name END AS campus_name "
             "FROM target_catalog tc JOIN targets t ON t.id = tc.id "
             "JOIN offices o ON tc.target_ref_id = o.id "
             "LEFT JOIN campuses c ON c.id = tc.campus_id "
@@ -186,7 +189,7 @@ def _student_leader_director_targets(cursor: Any) -> list[dict[str, Any]]:
     return fetch_all(
         cursor,
         "SELECT tc.id AS target_id, tc.target_type, tc.campus_id, tc.is_central, "
-        "t.office_head_name, tc.name AS target_name, c.name AS campus_name "
+        "t.office_head_name, tc.name AS target_name, CASE WHEN (tc.target_type = 'office' AND LEFT(tc.code, 15) = 'CENTRAL_OFFICE_') OR (tc.target_type = 'director' AND tc.code IN ('BAC', 'DIR_BAC')) THEN 'Central Office' ELSE c.name END AS campus_name "
         "FROM target_catalog tc JOIN targets t ON t.id = tc.id LEFT JOIN campuses c ON c.id = tc.campus_id "
         f"WHERE tc.active = 1 AND ({' OR '.join(filters)}) ORDER BY tc.name, tc.id",
         tuple(parameters),
