@@ -32,6 +32,12 @@ const fieldClassName =
 
 const labelClassName = "block text-sm font-semibold text-slate-700";
 
+const centralOfficeNames: ReadonlyMap<string, string> = new Map([
+  ["MIS", "Management Information System"],
+  ["PIO", "Public Information Office"],
+  ["HR", "Human Resource"],
+]);
+
 const facultyOfficeOrder: Record<TargetType, number> = {
   vice_president: 0,
   campus_administrator: 1,
@@ -519,7 +525,11 @@ export default function RegisterPage() {
                                           className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0F9D8A]"
                                         />
                                         <span className="flex-1">
-                                          <span className="block font-medium text-slate-800">{office.name}</span>
+                                          <span className="block font-medium text-slate-800">
+                                            {office.target_type === "office"
+                                              ? (centralOfficeNames.get(office.name) ?? office.name)
+                                              : office.name}
+                                          </span>
                                         </span>
                                       </label>
                                     );
