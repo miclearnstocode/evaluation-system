@@ -265,7 +265,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
     );
   }
 
-  const campusChoices = options.map((item) => ({ value: String(item.id), label: item.name }));
+  const campusChoices = options.map((item) => ({ value: String(item.id), label: getTargetLocationLabel(item.name, item.id === 28) }));
   const requiredCampusTarget = ["campus_administrator", "satellite_college_director"].includes(
     form.target_type ?? "",
   );
@@ -277,7 +277,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
           input("name", "Campus name"),
           select("is_central", "Campus type", [
             { value: "false", label: "Campus" },
-            { value: "true", label: "Central" },
+            { value: "true", label: "Central Office" },
           ]),
         ]
       : kind === "targets"
@@ -405,10 +405,10 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                         {item.active ? "Active" : "Inactive"}
                       </span>
                     </div>
-                    <h3 className="mt-4 text-lg font-semibold wrap-break-word text-[#1F3A5F]">{item.name}</h3>
+                    <h3 className="mt-4 text-lg font-semibold wrap-break-word text-[#1F3A5F]">{isCampusCatalog ? getTargetLocationLabel(item.name ?? null, Boolean(item.is_central)) : item.name}</h3>
                     <div className="mt-1 mb-4 space-y-1 text-sm text-slate-600">
                       {isCampusCatalog ? (
-                        <p>{item.is_central ? "Central" : "Campus"}</p>
+                        <p>{item.is_central ? "Central Office" : "Campus"}</p>
                       ) : (
                         <>
                           {item.target_type && <p>{TARGET_TYPE_LABELS[item.target_type]}</p>}
@@ -488,7 +488,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
   ];
 
   function displayValue(item: CatalogRow, key: string) {
-    if (key === "is_central") return item.is_central ? "Central" : "Campus";
+    if (key === "is_central") return item.is_central ? "Central Office" : "Campus";
     if (key === "is_central_staff") return item.is_central_staff ? "Yes" : "No";
     if (key === "role") {
       return item.role === "super_admin"

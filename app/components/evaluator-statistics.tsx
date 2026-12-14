@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
+import { getTargetLocationLabel } from "../lib/targets";
 
 type Statistics = {
   campuses: {
@@ -80,7 +81,7 @@ function CampusCard({ campus }: { campus: Statistics["campuses"][number] }) {
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -left-16 -z-10 size-60 rounded-full border-[2rem] border-sky-100/60 bg-sky-50" />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-[#123659]">{campus.name}</h2>
+          <h2 className="text-xl font-bold tracking-tight text-[#123659]">{getTargetLocationLabel(campus.name, campus.id === 28)}</h2>
           <p className="mt-1 text-sm text-slate-600">Role distribution</p>
         </div>
         <span className="rounded-full bg-teal-50 px-4 py-1.5 text-sm font-semibold tabular-nums text-teal-900">{campus.total.toLocaleString()} total</span>

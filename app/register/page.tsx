@@ -8,7 +8,7 @@ import AuthBuilding from "../components/auth-building";
 import LegalModal, { LegalDocument } from "../components/legal-modal";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
-import type { TargetType } from "../lib/targets";
+import { getTargetLocationLabel, type TargetType } from "../lib/targets";
 
 type SelectOption = { value: string; label: string };
 type MembershipOption = {
@@ -433,7 +433,7 @@ export default function RegisterPage() {
                         >
                           <option value="">Choose your campus/location</option>
                           {options.locations.filter(location => positionRole !== "vice_president" || location.id === 28).map((location) => (
-                            <option key={location.code} value={location.code}>{location.name}</option>
+                            <option key={location.code} value={location.code}>{getTargetLocationLabel(location.name, location.id === 28)}</option>
                           ))}
                         </select>
                       </div>
