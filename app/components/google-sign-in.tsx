@@ -1,6 +1,5 @@
 "use client";
 
-import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api";
@@ -20,6 +19,10 @@ type GoogleIdentity = {
   }) => void;
   renderButton: (element: HTMLElement, options: { theme: string; size: string; text: string; locale: string; width: number }) => void;
 };
+function googleIdentity() {
+  return (window as Window & { google?: { accounts?: { id?: GoogleIdentity } } }).google?.accounts?.id;
+}
+
 type GoogleResponse = { status: "authenticated" } | GoogleProfile;
 
 export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistration = false }: {
@@ -34,20 +37,60 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
   const [googleError, setGoogleError] = useState("");
 
   useEffect(() => {
-    let active = true;
-    apiFetch<GoogleConfig | { client_id: null } | { profile: GoogleProfile }>(resumeRegistration ? "/api/auth/google/config?resume_registration=1" : "/api/auth/google/config")
+    const controller = new AbortController();
+    apiFetch<GoogleConfig | { client_id: null } | { profile: GoogleProfile }>(resumeRegistration ? "/api/auth/google/config?resume_registration=1" : "/api/auth/google/config", { signal: controller.signal })
       .then(config => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if ("profile" in config) onProfile(config.profile);
         else if (config.client_id) setGoogleConfig(config);
         else setGoogleError("Google sign-in is currently unavailable.");
       })
-      .catch(() => { if (active) setGoogleError("Google sign-in is temporarily unavailable."); });
-    return () => { active = false; };
+      .catch(() => { if (!controller.signal.aborted) setGoogleError("Google sign-in is temporarily unavailable."); });
+    return () => controller.abort();
   }, [onProfile, resumeRegistration]);
 
   useEffect(() => {
-    const identity = (window as Window & { google?: { accounts: { id: GoogleIdentity } } }).google?.accounts.id;
+    if (!googleConfig) return;
+    let script: HTMLScriptElement | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let delay = 1000;
+
+    function load() {
+      if (googleIdentity()) {
+        setGoogleReady(true);
+        return;
+      }
+      const attempt = document.createElement("script");
+      attempt.src = "https://accounts.google.com/gsi/client?hl=en";
+      attempt.async = true;
+      const afterLoad = () => {
+        if (googleIdentity()) {
+          setGoogleReady(true);
+        } else {
+          attempt.remove();
+          retry = setTimeout(load, delay);
+          delay = Math.min(delay * 2, 10000);
+        }
+      };
+      attempt.onload = afterLoad;
+      attempt.onerror = afterLoad;
+      script = attempt;
+      document.head.appendChild(attempt);
+    }
+
+    load();
+    return () => {
+      clearTimeout(retry);
+      if (script) {
+        script.onload = null;
+        script.onerror = null;
+        script.remove();
+      }
+    };
+  }, [googleConfig]);
+
+  useEffect(() => {
+    const identity = googleIdentity();
     const button = googleButton.current;
     if (!googleReady || !googleConfig || !identity || !button) return;
     let active = true;
@@ -97,11 +140,7 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
     <div className="space-y-2">
       {googleConfig && (
         <>
-          <Script
-            src="https://accounts.google.com/gsi/client?hl=en"
-            onReady={() => setGoogleReady(true)}
-            onError={() => setGoogleError("Could not load Google sign-in. Try again after reloading.")}
-          />
+          {!googleReady && <p role="status" className="text-sm text-slate-600">Waiting for Google sign-in to load…</p>}
           <p className="text-sm font-semibold text-slate-900">Use your CAPSU Google account</p>
           <div ref={googleButton} className="w-full" />
         </>
