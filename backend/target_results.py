@@ -117,8 +117,9 @@ def compute_target_results(
     }
     for row in fetch_all(
         cursor,
-        "SELECT submission_token, question_id, answer_payload FROM evaluator_answers "
-        "WHERE cycle_id = %s AND target_id = %s",
+        "SELECT a.submission_token, a.question_id, a.answer_payload FROM evaluator_answers a "
+        "JOIN evaluator_response_scores s ON s.response_id = a.response_id "
+        "WHERE s.cycle_id = %s AND s.target_id = %s",
         scope,
     ):
         response = responses[ascii_text(row["submission_token"])]

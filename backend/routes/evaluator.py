@@ -396,14 +396,14 @@ def submit_evaluation():
                 encrypted_answers = []
                 for question_id, answer_value in individual_answers:
                     score = score_data["question_scores"].get(question_id)
-                    encrypted_answers.append((link, response_id, cycle_id, target_id, question_id, seal("answer", {
+                    encrypted_answers.append((link, response_id, question_id, seal("answer", {
                         "value": answer_value,
                         "score": float(score) if score is not None else None,
                     })))
                 cursor.executemany(
                     "INSERT INTO evaluator_answers "
-                    "(submission_token, response_id, cycle_id, target_id, question_id, answer_payload) "
-                    "VALUES (%s, %s, %s, %s, %s, %s)",
+                    "(submission_token, response_id, question_id, answer_payload) "
+                    "VALUES (%s, %s, %s, %s)",
                     encrypted_answers,
                 )
             cursor.execute(

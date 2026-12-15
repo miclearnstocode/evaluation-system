@@ -296,21 +296,30 @@ CREATE TABLE participation (
     FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE
 );
 
+CREATE TABLE evaluator_response_scores (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  response_id CHAR(36) NOT NULL UNIQUE,
+  score_link_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  cycle_id INT NOT NULL,
+  target_id INT NOT NULL,
+  score_payload MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  KEY idx_scores_target (cycle_id, target_id),
+  CONSTRAINT fk_scores_cycle
+    FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_scores_target
+    FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE
+);
+
 CREATE TABLE evaluator_answers (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   submission_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   response_id CHAR(36) NOT NULL,
-  cycle_id INT NOT NULL,
-  target_id INT NOT NULL,
   question_id INT NOT NULL,
   answer_payload MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   KEY idx_answers_response (response_id),
-  KEY idx_answers_result (cycle_id, target_id, question_id),
   KEY idx_answers_submission (submission_token),
-  CONSTRAINT fk_answers_cycle
-    FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
-  CONSTRAINT fk_answers_target
-    FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
+  CONSTRAINT fk_answers_response
+    FOREIGN KEY (response_id) REFERENCES evaluator_response_scores(response_id) ON DELETE CASCADE,
   CONSTRAINT fk_answers_question
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 );
@@ -341,20 +350,6 @@ CREATE TABLE response_counts (
   CONSTRAINT fk_response_counts_cycle
     FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
   CONSTRAINT fk_response_counts_target
-    FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE
-);
-
-CREATE TABLE evaluator_response_scores (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  response_id CHAR(36) NOT NULL UNIQUE,
-  score_link_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
-  cycle_id INT NOT NULL,
-  target_id INT NOT NULL,
-  score_payload MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  KEY idx_scores_target (cycle_id, target_id),
-  CONSTRAINT fk_scores_cycle
-    FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
-  CONSTRAINT fk_scores_target
     FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE
 );
 

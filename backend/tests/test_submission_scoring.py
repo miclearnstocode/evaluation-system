@@ -155,9 +155,9 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
             for query, parameters in connection.db_cursor.batch_executed
             if "INSERT INTO evaluator_answers" in query
         )
-        self.assertTrue(all(len(answer) == 6 for answer in answer_insert))
+        self.assertTrue(all(len(answer) == 4 and answer[1] == score_insert[0] for answer in answer_insert))
         with app.app_context():
-            self.assertEqual([unseal("answer", answer[5])["score"] for answer in answer_insert], [8.0, 2.5, 3.0])
+            self.assertEqual([unseal("answer", answer[3])["score"] for answer in answer_insert], [8.0, 2.5, 3.0])
         participation_insert = next(
             parameters for query, parameters in queries if "INSERT INTO participation" in query
         )
