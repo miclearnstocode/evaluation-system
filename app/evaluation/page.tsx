@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
+import { evaluationDraftKey } from "./evaluation-draft";
 import EvaluatorHeader from "./evaluator-header";
 import { StartWalkthroughButton, useIsWalkthroughAwaiting, useWalkthroughAction } from "../components/walkthrough";
 import { apiFetch } from "../lib/api";
@@ -22,11 +23,19 @@ function evaluationKey(evaluation: Evaluation) {
   return `${evaluation.cycle_id ?? "none"}:${evaluation.target_id}`;
 }
 
+const statusStyles = {
+  Completed: "bg-slate-100 text-slate-700 ring-slate-300",
+  "No open cycle": "bg-slate-100 text-slate-700 ring-slate-300",
+  "In progress": "bg-orange-50 text-orange-800 ring-orange-200",
+  "Not started": "bg-green-50 text-green-800 ring-green-200",
+};
+
 export default function MyEvaluationsPage() {
   const router = useRouter();
   const advanceWalkthrough = useWalkthroughAction();
   const guideStartingEvaluation = useIsWalkthroughAwaiting("open-evaluation");
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
+  const [drafts, setDrafts] = useState<Set<string>>(() => new Set());
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -68,9 +77,38 @@ export default function MyEvaluationsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ items: Evaluation[] }>("/api/evaluator/targets")
-      .then((data) => {
-        if (active) setEvaluations(data.items);
+    let refreshDrafts: (() => void) | undefined;
+    Promise.all([
+      apiFetch<{ items: Evaluation[] }>("/api/evaluator/targets"),
+      apiFetch<{ id: number }>("/api/auth/me").catch(() => null),
+    ])
+      .then(([data, account]) => {
+        if (!active) return;
+        setEvaluations(data.items);
+        if (!account || !Number.isInteger(account.id)) return;
+
+        refreshDrafts = () => {
+          const saved = new Set<string>();
+          for (const evaluation of data.items) {
+            if (evaluation.submitted || evaluation.cycle_id === null) continue;
+            try {
+              const raw = window.localStorage.getItem(
+                evaluationDraftKey(account.id, evaluation.cycle_id, evaluation.target_id),
+              );
+              if (!raw) continue;
+              const draft = JSON.parse(raw);
+              if (Object.keys(draft?.answers ?? {}).length || Object.keys(draft?.screening ?? {}).length) {
+                saved.add(evaluationKey(evaluation));
+              }
+            } catch {
+              // Ignore drafts this browser cannot read.
+            }
+          }
+          setDrafts(saved);
+        };
+        refreshDrafts();
+        window.addEventListener("storage", refreshDrafts);
+        window.addEventListener("pageshow", refreshDrafts);
       })
       .catch((requestError: Error) => {
         if (active) setError(requestError.message);
@@ -80,6 +118,10 @@ export default function MyEvaluationsPage() {
       });
     return () => {
       active = false;
+      if (refreshDrafts) {
+        window.removeEventListener("storage", refreshDrafts);
+        window.removeEventListener("pageshow", refreshDrafts);
+      }
     };
   }, []);
 
@@ -172,6 +214,20 @@ export default function MyEvaluationsPage() {
     if (advanceWalkthrough?.("open-evaluation")) params.set("walkthrough", "open-evaluation");
     router.push(`/evaluation/registrar/?${params}`);
   }
+
+  function targetStatus(evaluation: Evaluation): keyof typeof statusStyles {
+    if (evaluation.submitted) return "Completed";
+    if (evaluation.cycle_id === null) return "No open cycle";
+    return drafts.has(evaluationKey(evaluation)) ? "In progress" : "Not started";
+  }
+
+  const selectedStatus = selected ? targetStatus(selected) : "No open cycle";
+  const selectedActionStyle = {
+    "Not started": "bg-green-700 text-white hover:bg-green-800",
+    "In progress": "bg-orange-700 text-white hover:bg-orange-800",
+    Completed: "bg-slate-200 text-slate-700",
+    "No open cycle": "bg-slate-200 text-slate-700",
+  }[selectedStatus];
 
   const readyCount = evaluations.filter(evaluation => !evaluation.submitted && evaluation.cycle_id !== null).length;
   const listboxId = "target-listbox";
@@ -347,14 +403,9 @@ export default function MyEvaluationsPage() {
                               </span>
                             </span>
                             <span
-                              className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                evaluation.submitted
-                                  ? "bg-teal-50 text-teal-700 ring-1 ring-teal-600/20"
-                                  : "bg-amber-50 text-amber-800 ring-1 ring-amber-500/20"
-                              }`}
+                              className={`mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${statusStyles[targetStatus(evaluation)]}`}
                             >
-                              <span className={`h-1.5 w-1.5 rounded-full ${evaluation.submitted ? "bg-teal-500" : "bg-amber-500"}`} aria-hidden="true" />
-                              {evaluation.submitted ? "Submitted" : evaluation.cycle_id === null ? "No open cycle" : "Pending"}
+                              {targetStatus(evaluation)}
                             </span>
                           </li>
                         );
@@ -430,8 +481,8 @@ export default function MyEvaluationsPage() {
                   <p className="font-semibold">Walkthrough · Start an evaluation</p>
                   <p>
                     {selected.submitted || selected.cycle_id === null
-                      ? "Tap Back to targets and choose an office marked Pending to continue."
-                      : "Tap the highlighted Start evaluation button to open the form and continue to the scoring step."}
+                      ? "Tap Back to targets and choose an office marked Not started or In progress."
+                      : "Tap the highlighted Begin or Continue button to open the form and continue to the scoring step."}
                   </p>
                 </div>
               )}
@@ -452,9 +503,11 @@ export default function MyEvaluationsPage() {
                   type="button"
                   disabled={selected.submitted || selected.cycle_id === null}
                   onClick={startSelectedEvaluation}
-                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-60 ${guideStartingEvaluation && !selected.submitted && selected.cycle_id !== null ? "ring-2 ring-teal-500 ring-offset-2" : ""}`}
+                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm transition ${selectedActionStyle} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-60 ${guideStartingEvaluation && !selected.submitted && selected.cycle_id !== null ? "ring-2 ring-teal-500 ring-offset-2" : ""}`}
                 >
-                  {selected.submitted ? "Submitted" : selected.cycle_id === null ? "No open cycle" : "Start evaluation"}
+                  {selected.submitted || selected.cycle_id === null
+                    ? targetStatus(selected)
+                    : drafts.has(evaluationKey(selected)) ? "Continue" : "Begin"}
                   {(!selected.submitted && selected.cycle_id !== null) && <span aria-hidden="true">→</span>}
                 </button>
               </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { evaluationDraftKey } from "../evaluation-draft";
+
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "../../lib/api";
@@ -232,7 +234,7 @@ export default function EvaluationForm({
           setDraftStatus("Draft saving is unavailable.");
           return;
         }
-        const key = `capsu:evaluation-draft:v1:${account.id}:${data.cycle_id}:${data.target_id}`;
+        const key = evaluationDraftKey(account.id, data.cycle_id, data.target_id);
         setDraftKey(key);
         try {
           const saved = window.localStorage.getItem(key);

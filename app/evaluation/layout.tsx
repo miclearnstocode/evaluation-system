@@ -12,7 +12,7 @@ const steps = [
     href: "/evaluation",
     target: "#target-listbox",
     title: "Start an evaluation",
-    instruction: "Tap an office marked Pending in the highlighted list to open its details and continue.",
+    instruction: "Tap an office marked Not started or In progress in the highlighted list to open its details and continue.",
     awaitAction: "open-evaluation",
   },
   {
