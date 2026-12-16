@@ -78,7 +78,7 @@ export default function LoginPage() {
       <div className="mx-auto grid min-h-[calc(100dvh-73px)] max-w-6xl items-center gap-6 px-4 py-7 sm:px-6 md:grid-cols-2 lg:px-8 lg:py-10 xl:gap-8">
         {/* Left: Brand / value proposition */}
         <div className="order-2 min-w-0 md:order-1">
-          <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#1F3A5F] via-[#1a4a5f] to-[#0F9D8A] p-6 text-white shadow-xl shadow-teal-900/20 xl:p-8">
+          <div className="relative overflow-hidden rounded-3xl border-t-4 border-capsu-gold bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end p-6 text-white shadow-xl shadow-teal-900/20 xl:p-8">
             {/* Decorative blobs */}
             <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
             <div className="pointer-events-none absolute -bottom-20 -left-16 h-56 w-56 rounded-full bg-teal-300/20 blur-3xl" aria-hidden="true" />
@@ -142,7 +142,7 @@ export default function LoginPage() {
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
               </div>
-              <h2 className="text-2xl font-bold tracking-tight text-[#1F3A5F]">Welcome back</h2>
+              <h2 className="text-2xl font-bold tracking-tight text-[#0C356A]">Welcome back</h2>
               <p className="mt-2 text-sm text-slate-500">Sign in with your CAPSU account.</p>
             </div>
 
@@ -218,7 +218,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0F9D8A] to-[#0C8575] px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60"
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0047AB] to-capsu-banner-end px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? (
                   <>

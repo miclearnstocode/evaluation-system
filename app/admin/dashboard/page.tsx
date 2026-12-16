@@ -67,7 +67,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
-      <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-[#162B46] via-[#1F3A5F] to-[#126B64] px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
+      <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-full bg-[linear-gradient(to_right,#ffffff14_1px,transparent_1px),linear-gradient(to_bottom,#ffffff14_1px,transparent_1px)] bg-size-[28px_28px] mask-[linear-gradient(to_left,black,transparent_85%)] sm:w-2/3"
@@ -101,7 +101,7 @@ export default function AdminDashboardPage() {
 
       {!error && (
         <section aria-labelledby="system-overview">
-          <h2 id="system-overview" className="text-xl font-bold tracking-tight text-[#1F3A5F]">System overview</h2>
+          <h2 id="system-overview" className="text-xl font-bold tracking-tight text-[#0C356A]">System overview</h2>
           {data ? (
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {stats.map((stat) => (
@@ -116,7 +116,7 @@ export default function AdminDashboardPage() {
                       ↗
                     </span>
                   </span>
-                  <span className="text-4xl font-bold tracking-tight text-[#1F3A5F] tabular-nums">{stat.value}</span>
+                  <span className="text-4xl font-bold tracking-tight text-[#0C356A] tabular-nums">{stat.value}</span>
                 </Link>
               ))}
             </div>
@@ -131,7 +131,7 @@ export default function AdminDashboardPage() {
       <section id="evaluation-cycles" aria-labelledby="cycle-heading" className="scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-5 sm:px-6">
           <div>
-            <h2 id="cycle-heading" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Evaluation cycles</h2>
+            <h2 id="cycle-heading" className="text-xl font-bold tracking-tight text-[#0C356A]">Evaluation cycles</h2>
             {data && recentCycles.length > 0 && (
               <p className="mt-1 text-sm text-slate-600">Showing {recentCycles.length} of {data.cycles.length} cycles</p>
             )}

@@ -77,7 +77,7 @@ function CatalogHeader({
   counts: { label: string; total: number; active: number } | null;
 }) {
   return (
-    <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-[#162B46] via-[#1F3A5F] to-[#126B64] px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
+    <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-full bg-[linear-gradient(to_right,#ffffff14_1px,transparent_1px),linear-gradient(to_bottom,#ffffff14_1px,transparent_1px)] bg-size-[28px_28px] mask-[linear-gradient(to_left,black,transparent_85%)] sm:w-2/3"
@@ -227,7 +227,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
           type={type}
           value={form[name] ?? ""}
           onChange={(event) => setForm((current) => ({ ...current, [name]: event.target.value }))}
-          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-[#0F9D8A] focus:ring-2 focus:ring-[#0F9D8A]/20"
+          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-[#0047AB] focus:ring-2 focus:ring-[#0047AB]/20"
         />
       </label>
     );
@@ -254,7 +254,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
               return { ...current, [name]: value };
             });
           }}
-          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition focus:border-[#0F9D8A] focus:ring-2 focus:ring-[#0F9D8A]/20"
+          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition focus:border-[#0047AB] focus:ring-2 focus:ring-[#0047AB]/20"
         >
           <option value="" disabled>Select…</option>
           {choices.map((choice) => (
@@ -300,7 +300,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
             (
               <div key="role-note" className="col-span-full">
                 <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-                  <svg viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-[#0F9D8A]">
+                  <svg viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-[#0047AB]">
                     <path
                       fillRule="evenodd"
                       d="M18 10A8 8 0 1 1 2 10a8 8 0 0 1 16 0Zm-7-4a1 1 0 1 0-2 0 1 1 0 0 0 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z"
@@ -356,7 +356,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <section aria-labelledby="catalog-directory-title" className="min-w-0">
-            <h2 id="catalog-directory-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">
+            <h2 id="catalog-directory-title" className="text-xl font-bold tracking-tight text-[#0C356A]">
               {directoryTitle}
             </h2>
             {!isCampusCatalog && (
@@ -405,7 +405,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                         {item.active ? "Active" : "Inactive"}
                       </span>
                     </div>
-                    <h3 className="mt-4 text-lg font-semibold wrap-break-word text-[#1F3A5F]">{isCampusCatalog ? getTargetLocationLabel(item.name ?? null, Boolean(item.is_central)) : item.name}</h3>
+                    <h3 className="mt-4 text-lg font-semibold wrap-break-word text-[#0C356A]">{isCampusCatalog ? getTargetLocationLabel(item.name ?? null, Boolean(item.is_central)) : item.name}</h3>
                     <div className="mt-1 mb-4 space-y-1 text-sm text-slate-600">
                       {isCampusCatalog ? (
                         <p>{item.is_central ? "Central Office" : "Campus"}</p>
@@ -438,7 +438,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
 
           <form onSubmit={submit} aria-labelledby="add-catalog-title" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
-              <h2 id="add-catalog-title" className="text-lg font-semibold text-[#1F3A5F]">{addLabel}</h2>
+              <h2 id="add-catalog-title" className="text-lg font-semibold text-[#0C356A]">{addLabel}</h2>
             </div>
             <div className="space-y-4 p-5">
               {fields}
@@ -565,7 +565,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
         className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
       >
         <div className="border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
-          <h2 id="create-account-title" className="text-lg font-semibold text-[#1F3A5F]">Create admin account</h2>
+          <h2 id="create-account-title" className="text-lg font-semibold text-[#0C356A]">Create admin account</h2>
         </div>
         <div className="p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{fields}</div>
@@ -600,7 +600,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
 
       <section aria-labelledby="user-directory-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
-          <h2 id="user-directory-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">User directory</h2>
+          <h2 id="user-directory-title" className="text-xl font-bold tracking-tight text-[#0C356A]">User directory</h2>
         </div>
         <div className="hidden overflow-x-auto xl:block">
           <table className="w-full text-left text-sm">
@@ -633,7 +633,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                     <td key={label} className="px-5 py-4 text-slate-700">
                       {key === "display_name" ? (
                         <div className="flex flex-col">
-                          <span className="font-medium text-[#1F3A5F]">{displayName(item)}</span>
+                          <span className="font-medium text-[#0C356A]">{displayName(item)}</span>
                           {item.email && (
                             <span className="text-xs text-slate-500">{item.email}</span>
                           )}
@@ -661,7 +661,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
             <article key={item.id} className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="wrap-break-word text-base font-semibold text-[#1F3A5F]">
+                  <h3 className="wrap-break-word text-base font-semibold text-[#0C356A]">
                     {displayName(item)}
                   </h3>
                   {item.email && (

@@ -248,13 +248,13 @@ export default function RegisterPage() {
               height={44}
               className="h-11 w-11 rounded-lg object-contain"
             />
-            <span className="hidden font-semibold tracking-tight text-[#1F3A5F] sm:block">
+            <span className="hidden font-semibold tracking-tight text-[#0C356A] sm:block">
               CAPSU Evaluation System
             </span>
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:text-[#1F3A5F]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:text-[#0C356A]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
               <line x1="19" y1="12" x2="5" y2="12" />
@@ -268,7 +268,7 @@ export default function RegisterPage() {
       <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 lg:overflow-hidden lg:px-8">
         <div className="grid gap-4 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5 xl:gap-7">
           <aside className="min-w-0 lg:max-h-full lg:self-start lg:overflow-y-auto lg:overscroll-contain">
-            <div className="overflow-hidden rounded-3xl bg-linear-to-br from-[#1F3A5F] via-[#1a4a5f] to-[#0F9D8A] p-5 text-white shadow-xl shadow-teal-900/20 xl:p-7">
+            <div className="overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end p-5 text-white shadow-xl shadow-teal-900/20 xl:p-7">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-200">
                 Evaluator registration
               </p>
@@ -522,7 +522,7 @@ export default function RegisterPage() {
                                                 : current.filter((code) => code !== office.unit_code),
                                             );
                                           }}
-                                          className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0F9D8A]"
+                                          className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0047AB]"
                                         />
                                         <span className="flex-1">
                                           <span className="block font-medium text-slate-800">
@@ -587,7 +587,7 @@ export default function RegisterPage() {
                     <button
                       type="submit"
                       disabled={loading || loadingOptions || !locationCode || !acceptedTerms}
-                      className="group flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0F9D8A] to-[#0C8575] px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="group flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0047AB] to-capsu-banner-end px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {loading ? (
                         <>

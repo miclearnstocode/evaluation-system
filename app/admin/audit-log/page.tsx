@@ -66,7 +66,7 @@ export default function AdminAuditLogPage() {
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[24rem] max-w-7xl flex-col gap-7 sm:h-[calc(100dvh-8.5rem)]">
-      <header className="relative isolate shrink-0 overflow-hidden rounded-3xl bg-linear-to-br from-[#162B46] via-[#1F3A5F] to-[#126B64] px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
+      <header className="relative isolate shrink-0 overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-2/3 bg-[linear-gradient(to_right,#ffffff14_1px,transparent_1px),linear-gradient(to_bottom,#ffffff14_1px,transparent_1px)] bg-size-[28px_28px] mask-[linear-gradient(to_left,black,transparent_85%)]" />
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div>
@@ -89,7 +89,7 @@ export default function AdminAuditLogPage() {
       <section aria-labelledby="audit-history-title" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 id="audit-history-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Recent activity</h2>
+            <h2 id="audit-history-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Recent activity</h2>
             <p className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Manila time</p>
           </div>
           <input

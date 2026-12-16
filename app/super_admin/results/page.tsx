@@ -9,7 +9,16 @@ import ReviewPageHeader from "../../components/review-page-header";
 type Cycle = { id: number; name: string; status: string; target_ids: number[] };
 type Target = { id: number; name: string; target_type: TargetType; campus_name: string | null; is_central: boolean | number };
 type Distribution = { value: number; label: string; count: number };
+const resultModules = [
+  { id: "A", title: "Module A · Service Performance" },
+  { id: "B", title: "Module B · Leadership Practices" },
+  { id: "C", title: "Module C · Management and Accountability" },
+  { id: "D", title: "Module D · Overall Satisfaction" },
+  { id: null, title: "Other questions" },
+] as const;
+
 type ResultQuestion = {
+  module?: (typeof resultModules)[number]["id"];
   id: number;
   text: string;
   type: string;
@@ -45,6 +54,7 @@ export default function SuperAdminResultsPage() {
   const [view, setView] = useState<"summary" | "office">("summary");
   const [cycleId, setCycleId] = useState("");
   const [targetId, setTargetId] = useState("");
+  const [modulePage, setModulePage] = useState(0);
   const [results, setResults] = useState<Results | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingResults, setLoadingResults] = useState(false);
@@ -52,7 +62,7 @@ export default function SuperAdminResultsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ cycles: Cycle[]; targets: Target[] }>("/api/admin/results/options")
+    apiFetch<{ cycles: Cycle[]; targets: Target[] }>("/api/admin/results/options?submitted_only=1")
       .then((data) => {
         if (!active) return;
         const availableCycles = data.cycles;
@@ -77,6 +87,13 @@ export default function SuperAdminResultsPage() {
     };
   }, []);
 
+  const populatedModules = resultModules.filter(({ id }) =>
+    results?.questions?.some((question) => (question.module ?? null) === id),
+  );
+  const hasIndividualResponses = Boolean(results?.individual_responses?.length);
+  const pageCount = populatedModules.length + Number(hasIndividualResponses);
+  const currentPage = Math.min(modulePage, Math.max(0, pageCount - 1));
+  const currentModule = populatedModules[currentPage];
   const selectedCycle = cycles.find((cycle) => String(cycle.id) === cycleId);
   const availableTargets = useMemo(
     () => targets.filter((target) => selectedCycle?.target_ids.includes(target.id)),
@@ -153,6 +170,7 @@ export default function SuperAdminResultsPage() {
               setCycleId(nextCycleId);
               setTargetId(nextTargets.length ? String(nextTargets[0].id) : "");
               setResults(null);
+              setModulePage(0);
               setLoadingResults(Boolean(nextTargets.length));
               setError("");
             }}
@@ -171,13 +189,14 @@ export default function SuperAdminResultsPage() {
               onChange={(event) => {
                 setTargetId(event.target.value);
                 setResults(null);
+                setModulePage(0);
                 setLoadingResults(Boolean(event.target.value));
                 setError("");
               }}
               disabled={!availableTargets.length}
               className={filterClassName}
             >
-              <option value="">Select a target</option>
+              <option value="">{cycleId && !availableTargets.length ? "No evaluated targets in this cycle" : "Select a target"}</option>
               {availableTargets.map((target) => (
                 <option key={target.id} value={target.id}>
                   {TARGET_TYPE_LABELS[target.target_type]}: {target.name} — {getTargetLocationLabel(target.campus_name, Boolean(target.is_central))}
@@ -224,7 +243,7 @@ export default function SuperAdminResultsPage() {
                 <p className="text-sm font-medium text-slate-600">
                   {results.cycle?.name}{selectedCycle ? ` · ${selectedCycle.status}` : ""}
                 </p>
-                <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#1F3A5F]">{results.target?.name}</h2>
+                <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#0C356A]">{results.target?.name}</h2>
                 {selectedCycle?.status === "open" && (
                   <p className="mt-2 text-xs font-semibold text-teal-800">Live updates while the cycle is open</p>
                 )}
@@ -234,96 +253,129 @@ export default function SuperAdminResultsPage() {
                 <dd className="mt-1 text-3xl font-bold text-teal-950 tabular-nums">{results.response_count}</dd>
               </dl>
             </div>
-            {results.questions?.map((question) => {
-              const max = Math.max(1, ...question.distribution.map((item) => item.count));
-              const mean = question.mean == null ? null : Number(question.mean);
-              return (
-                <article key={question.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <h3 className="font-semibold text-[#1F3A5F]">{question.text}</h3>
-                    {mean !== null && Number.isFinite(mean) && (
-                      <p className="shrink-0 rounded-xl bg-teal-50 px-3 py-2 text-right">
-                        <span className="block text-2xl font-bold text-teal-800">{mean.toFixed(2)}</span>
-                        <span className="text-xs text-slate-500">Average</span>
-                      </p>
-                    )}
-                  </div>
-                  {!!question.distribution.length && (
-                    <div className="mt-5 space-y-3">
-                      {question.distribution.map((item) => (
-                        <div key={item.value} className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)_2.25rem] items-center gap-3 text-sm">
-                          <span className="wrap-anywhere text-slate-700">{item.label}</span>
-                          <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100">
-                            <div className="h-full rounded-full bg-teal-600" style={{ width: `${(item.count / max) * 100}%` }} />
-                          </div>
-                          <span className="text-right font-medium text-slate-700">{item.count}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {question.type === "text" && (
-                    <p className="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-500">
-                      Find written responses by office on the Comments page.
-                    </p>
-                  )}
-                </article>
-              );
-            })}
-            {!!results.individual_responses?.length && (
-              <section className="space-y-4">
-                <div>
-                  <h2 className="text-xl font-semibold text-[#1F3A5F]">Individual submitted evaluations</h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Responses are shown without evaluator identity. Email addresses in written answers are redacted.
-                  </p>
-                </div>
-                {results.individual_responses.map((response, index) => (
-                  <details key={index} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 font-semibold text-[#1F3A5F] hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
-                      <span>Anonymous response {index + 1}</span>
-                      <span className="flex items-center gap-3 text-sm">
-                        {response.mean_score !== undefined && <span className="text-teal-800">Mean {response.mean_score?.toFixed(2) ?? "N/A"}</span>}
-                        <span aria-hidden="true" className="transition-transform group-open:rotate-180">⌄</span>
-                      </span>
-                    </summary>
-                    <div className="border-t border-slate-100 px-5 pb-3">
-                      {response.total_score !== undefined && (
-                        <div className="mt-3 rounded-lg bg-teal-50 p-4 text-sm text-teal-950">
-                          <p className="font-semibold">
-                            Total: {response.total_score === null ? "N/A" : `${response.total_score.toFixed(2)} points`}
-                            <span className="mx-2 text-teal-700">·</span>
-                            Performance score: {response.mean_score?.toFixed(2) ?? "N/A"}
-                          </p>
-                          {!!response.section_scores?.length && (
-                            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-teal-900">
-                              {response.section_scores.map((section) => (
-                                <li key={section.section_id}>
-                                  {section.title}: {section.score.toFixed(2)}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      )}
-                      <dl className="mt-3 divide-y divide-slate-100">
-                        {response.answers.map((answer, answerIndex) => (
-                          <div key={`${answer.question}-${answerIndex}`} className="grid gap-1 py-3 sm:grid-cols-[minmax(12rem,1fr)_2fr] sm:gap-4">
-                            <dt className="text-sm font-medium text-slate-600">{answer.question}</dt>
-                            <dd className="whitespace-pre-wrap text-sm text-slate-800">
-                              {Array.isArray(answer.answer) ? answer.answer.join(", ") : answer.answer}
-                              {answer.score !== null && answer.score !== undefined && (
-                                <span className="mt-1 block text-xs font-medium text-teal-800">
-                                  Score: {answer.score.toFixed(2)} points
-                                </span>
+            <div key={`${cycleId}:${targetId}:${currentPage}`} role="region" aria-label="Module results and submitted evaluations"
+              tabIndex={0}
+              className="max-h-[clamp(12rem,calc(100dvh-32rem),40rem)] space-y-5 overflow-y-auto overscroll-y-contain rounded-2xl border border-slate-200 bg-white p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-teal-700 sm:p-5">
+              {(currentModule ? [currentModule] : []).map(({ id, title }) => {
+                const questions = results.questions?.filter((question) => (question.module ?? null) === id) ?? [];
+                if (!questions.length) return null;
+
+                return (
+                  <section key={title} className="space-y-3">
+                    <h3 className="text-lg font-semibold text-[#0C356A]">{title}</h3>
+                    <ul className="space-y-3">
+                      {questions.map((question) => {
+                          const max = Math.max(1, ...question.distribution.map((item) => item.count));
+                          const mean = question.mean == null ? null : Number(question.mean);
+                          return (
+                            <li key={question.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                              <div className="flex flex-wrap items-start justify-between gap-4">
+                                <h4 className="font-semibold text-[#0C356A]">{question.text}</h4>
+                                {mean !== null && Number.isFinite(mean) && (
+                                  <p className="shrink-0 rounded-xl bg-teal-50 px-3 py-2 text-right">
+                                    <span className="block text-2xl font-bold text-teal-800">{mean.toFixed(2)}</span>
+                                    <span className="text-xs text-slate-500">Average</span>
+                                  </p>
+                                )}
+                              </div>
+                              {!!question.distribution.length && (
+                                <div className="mt-5 space-y-3">
+                                  {question.distribution.map((item) => (
+                                    <div key={item.value} className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)_2.25rem] items-center gap-3 text-sm">
+                                      <span className="wrap-anywhere text-slate-700">{item.label}</span>
+                                      <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100">
+                                        <div className="h-full rounded-full bg-teal-600" style={{ width: `${(item.count / max) * 100}%` }} />
+                                      </div>
+                                      <span className="text-right font-medium text-slate-700">{item.count}</span>
+                                    </div>
+                                  ))}
+                                </div>
                               )}
-                            </dd>
+                              {question.type === "text" && (
+                                <p className="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-500">
+                                  Find written responses by office on the Comments page.
+                                </p>
+                              )}
+                            </li>
+                          );
+                      })}
+                    </ul>
+                  </section>
+                );
+              })}
+              {!currentModule && !!results.individual_responses?.length && (
+                <section className="space-y-4">
+                  <div>
+                    <h2 className="text-xl font-semibold text-[#0C356A]">Individual submitted evaluations</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Responses are shown without evaluator identity. Email addresses in written answers are redacted.
+                    </p>
+                  </div>
+                  {results.individual_responses.map((response, index) => (
+                    <details key={index} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 font-semibold text-[#0C356A] hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
+                        <span>Anonymous response {index + 1}</span>
+                        <span className="flex items-center gap-3 text-sm">
+                          {response.mean_score !== undefined && <span className="text-teal-800">Mean {response.mean_score?.toFixed(2) ?? "N/A"}</span>}
+                          <span aria-hidden="true" className="transition-transform group-open:rotate-180">⌄</span>
+                        </span>
+                      </summary>
+                      <div className="border-t border-slate-100 px-5 pb-3">
+                        {response.total_score !== undefined && (
+                          <div className="mt-3 rounded-lg bg-teal-50 p-4 text-sm text-teal-950">
+                            <p className="font-semibold">
+                              Total: {response.total_score === null ? "N/A" : `${response.total_score.toFixed(2)} points`}
+                              <span className="mx-2 text-teal-700">·</span>
+                              Performance score: {response.mean_score?.toFixed(2) ?? "N/A"}
+                            </p>
+                            {!!response.section_scores?.length && (
+                              <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-teal-900">
+                                {response.section_scores.map((section) => (
+                                  <li key={section.section_id}>
+                                    {section.title}: {section.score.toFixed(2)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </div>
-                        ))}
-                      </dl>
-                    </div>
-                  </details>
-                ))}
-              </section>
+                        )}
+                        <dl className="mt-3 divide-y divide-slate-100">
+                          {response.answers.map((answer, answerIndex) => (
+                            <div key={`${answer.question}-${answerIndex}`} className="grid gap-1 py-3 sm:grid-cols-[minmax(12rem,1fr)_2fr] sm:gap-4">
+                              <dt className="text-sm font-medium text-slate-600">{answer.question}</dt>
+                              <dd className="whitespace-pre-wrap text-sm text-slate-800">
+                                {Array.isArray(answer.answer) ? answer.answer.join(", ") : answer.answer}
+                                {answer.score !== null && answer.score !== undefined && (
+                                  <span className="mt-1 block text-xs font-medium text-teal-800">
+                                    Score: {answer.score.toFixed(2)} points
+                                  </span>
+                                )}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    </details>
+                  ))}
+                </section>
+              )}
+            </div>
+            {pageCount > 1 && (
+              <nav aria-label="Results pages" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+                <p aria-live="polite" className="text-slate-700">
+                  Page {currentPage + 1} of {pageCount} · {currentModule?.title ?? "Individual submitted evaluations"}
+                </p>
+                <div className="flex gap-2">
+                  <button type="button" disabled={currentPage === 0} onClick={() => setModulePage(currentPage - 1)}
+                    className="rounded-lg border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-50 disabled:opacity-40">
+                    Previous
+                  </button>
+                  <button type="button" disabled={currentPage >= pageCount - 1} onClick={() => setModulePage(currentPage + 1)}
+                    className="rounded-lg border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-50 disabled:opacity-40">
+                    Next
+                  </button>
+                </div>
+              </nav>
             )}
           </section>
         )}

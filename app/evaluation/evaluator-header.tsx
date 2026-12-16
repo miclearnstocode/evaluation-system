@@ -37,7 +37,7 @@ export default function EvaluatorHeader({ currentPage }: { currentPage: string }
             className="size-10 shrink-0 rounded-lg object-contain sm:size-11"
           />
           <span>
-            <span className="block font-semibold tracking-tight text-[#1F3A5F]">CAPSU Evaluation System</span>
+            <span className="block font-semibold tracking-tight text-[#0C356A]">CAPSU Evaluation System</span>
             <span className="block text-xs text-slate-500">Evaluator</span>
           </span>
         </Link>

@@ -103,6 +103,12 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     @app.errorhandler(Exception)
     def handle_unexpected_error(error: Exception):
         if request.path == "/api/evaluator/submit":
+            app.logger.error(
+                "Evaluation submission failed: exception=%s database_errno=%s sqlstate=%s",
+                type(error).__name__,
+                getattr(error, "errno", None),
+                getattr(error, "sqlstate", None),
+            )
             return jsonify(error="Submission could not be completed. Please try again."), 503
         if request.path != "/api/admin/submissions/review":
             app.logger.error("Unhandled API error")

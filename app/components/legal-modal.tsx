@@ -134,7 +134,7 @@ export default function LegalModal({
         <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-7 sm:py-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-700">Legal</p>
-            <h2 id="legal-modal-title" className="mt-1 text-xl font-bold tracking-tight text-[#1F3A5F] sm:text-2xl">
+            <h2 id="legal-modal-title" className="mt-1 text-xl font-bold tracking-tight text-[#0C356A] sm:text-2xl">
               {title}
             </h2>
             <p className="mt-1 text-xs text-slate-500">Effective date: December 7, 2026</p>
@@ -178,7 +178,7 @@ export default function LegalModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-[#0F9D8A] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0C8575]"
+            className="rounded-xl bg-[#0047AB] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0C356A]"
           >
             Close
           </button>

@@ -88,7 +88,7 @@ export default function SuperAdminTutorialPage() {
       </ReviewPageHeader>
 
       <section aria-labelledby="workflow-title" className="space-y-4">
-        <h2 id="workflow-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Evaluation workflow</h2>
+        <h2 id="workflow-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Evaluation workflow</h2>
         <ol className="grid gap-4 md:grid-cols-2">
           {workflow.map(({ title, page, href, steps }, index) => (
             <li key={href} className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -96,7 +96,7 @@ export default function SuperAdminTutorialPage() {
                 <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-teal-50 text-sm font-bold text-teal-800">
                   {index + 1}
                 </span>
-                <h3 className="font-bold text-[#1F3A5F]">{title}</h3>
+                <h3 className="font-bold text-[#0C356A]">{title}</h3>
               </div>
               <ul className="mt-4 flex-1 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-700 marker:text-teal-700">
                 {steps.map(step => <li key={step}>{step}</li>)}
@@ -113,7 +113,7 @@ export default function SuperAdminTutorialPage() {
       </section>
 
       <section aria-labelledby="troubleshooting-title" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 id="troubleshooting-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Troubleshooting</h2>
+        <h2 id="troubleshooting-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Troubleshooting</h2>
         <div className="mt-3 divide-y divide-slate-200">
           {troubleshooting.map(({ question, answer }) => (
             <details key={question} className="py-3">

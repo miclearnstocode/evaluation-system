@@ -25,7 +25,7 @@ const roleNames: Record<string, string> = {
 const roleColors: Record<string, string> = {
   student_leader: "#15835d",
   teaching_faculty: "#2464b4",
-  non_teaching_staff: "#123659",
+  non_teaching_staff: "#0C356A",
   campus_administrator_satellite_director: "#6d429f",
   director: "#a75415",
   vice_president: "#0c7580",
@@ -81,7 +81,7 @@ function CampusCard({ campus }: { campus: Statistics["campuses"][number] }) {
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -left-16 -z-10 size-60 rounded-full border-[2rem] border-sky-100/60 bg-sky-50" />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-[#123659]">{getTargetLocationLabel(campus.name, campus.id === 28)}</h2>
+          <h2 className="text-xl font-bold tracking-tight text-[#0C356A]">{getTargetLocationLabel(campus.name, campus.id === 28)}</h2>
           <p className="mt-1 text-sm text-slate-600">Role distribution</p>
         </div>
         <span className="rounded-full bg-teal-50 px-4 py-1.5 text-sm font-semibold tabular-nums text-teal-900">{campus.total.toLocaleString()} total</span>
@@ -130,10 +130,10 @@ export default function EvaluatorStatistics() {
       <header className="relative isolate flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-3xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7">
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 -z-10 size-96 rounded-full border-[2.5rem] border-sky-100/70 bg-sky-200/70" />
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#123659] sm:text-3xl">Evaluator Statistics</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0C356A] sm:text-3xl">Evaluator Statistics</h1>
           <p className="mt-2 text-sm text-slate-600">Registered evaluator accounts by campus and role, including inactive accounts.</p>
         </div>
-        {data && <p className="rounded-full bg-sky-100 px-4 py-2 text-sm font-bold tabular-nums text-[#123659]">{data.campuses.reduce((total, campus) => total + campus.total, 0).toLocaleString()} evaluators</p>}
+        {data && <p className="rounded-full bg-sky-100 px-4 py-2 text-sm font-bold tabular-nums text-[#0C356A]">{data.campuses.reduce((total, campus) => total + campus.total, 0).toLocaleString()} evaluators</p>}
       </header>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       {!error && !data && <p role="status" className="text-sm text-slate-600">Loading evaluator statistics…</p>}

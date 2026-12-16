@@ -1189,12 +1189,19 @@ def results_options():
     with connection() as conn:
         cursor = conn.cursor(dictionary=True)
         cycles = _result_cycles(cursor)
+        target_query = "SELECT target_id FROM cycle_targets WHERE cycle_id = %s"
+        if request.args.get("submitted_only") == "1":
+            target_query = (
+                "SELECT ct.target_id FROM cycle_targets ct "
+                "JOIN participation_counts pc ON pc.cycle_id = ct.cycle_id AND pc.target_id = ct.target_id "
+                "WHERE ct.cycle_id = %s AND pc.submitted > 0"
+            )
         for cycle in cycles:
             cycle["target_ids"] = [
                 target["target_id"]
                 for target in fetch_all(
                     cursor,
-                    "SELECT target_id FROM cycle_targets WHERE cycle_id = %s",
+                    target_query,
                     (cycle["id"],),
                 )
             ]

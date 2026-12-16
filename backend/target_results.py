@@ -209,7 +209,13 @@ def compute_target_results(
             sum((score for score, _ in components.values()), Decimal(0)) * percentage_points
         )
     result["section_scores"] = _section_scores(section_totals, sections)
-    for question in (q for section in sections for q in section["questions"] if not q.get("is_archived")):
+    display_questions = (
+        (question, section["id"])
+        for section in sections
+        for question in section["questions"]
+        if not question.get("is_archived")
+    )
+    for question, section_id in display_questions:
         counts = distributions.get(question["id"], {})
         labels = {option["id"]: option["label"] for option in question["options"]}
         if question["type"] == "yes_no":
@@ -223,6 +229,7 @@ def compute_target_results(
             mean = float(_rounded(points / Decimal(sum(counts.values()))))
         result["questions"].append({
             "id": question["id"], "text": question["question_text"], "type": question["type"], "mean": mean,
+            "module": modules.get(section_id),
             "distribution": [
                 {"value": value, "label": labels.get(value, str(value)), "count": count}
                 for value, count in sorted(counts.items())

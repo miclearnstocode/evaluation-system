@@ -70,7 +70,7 @@ export default function AdminAnnouncementsPage() {
     <div className="mx-auto max-w-7xl space-y-6 text-slate-900">
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#15324C]">Announcements</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0C356A]">Announcements</h1>
           <p className="mt-1 text-sm text-slate-600">Publish news, system notices, and feature updates on the public portal.</p>
         </div>
         <Link href="/announcements/" className={secondary}>View public page</Link>
@@ -80,7 +80,7 @@ export default function AdminAnnouncementsPage() {
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-[#15324C]">{selected ? "Edit announcement" : "Create announcement"}</h2>
+            <h2 className="text-lg font-bold text-[#0C356A]">{selected ? "Edit announcement" : "Create announcement"}</h2>
             {selected && <button type="button" disabled={busy} className={secondary} onClick={() => setSelected(null)}>Cancel edit</button>}
           </div>
           <form key={`${selected?.id ?? "new"}:${revision}`} className="mt-5 space-y-4" onSubmit={save}>
@@ -139,7 +139,7 @@ export default function AdminAnnouncementsPage() {
           </form>
         </section>
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-          <h2 className="text-lg font-bold text-[#15324C]">Manage announcements</h2>
+          <h2 className="text-lg font-bold text-[#0C356A]">Manage announcements</h2>
           {loading ? <p role="status" className="mt-3 text-sm text-slate-600">Loading announcements…</p>
             : posts.length === 0 ? <p className="mt-3 text-sm text-slate-600">No announcements yet.</p>
               : <ul className="mt-2 divide-y divide-slate-100">

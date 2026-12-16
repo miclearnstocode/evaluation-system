@@ -503,7 +503,7 @@ export default function EvaluationForm({
                       <span
                         className={`flex h-14 items-center justify-center rounded-xl border text-base font-semibold transition ${FOCUS_RING} ${
                           isSelected
-                            ? "border-[#0F9D8A] bg-linear-to-b from-[#12AC97] to-[#0F9D8A] text-white shadow-md shadow-teal-600/25"
+                            ? "border-[#0047AB] bg-linear-to-b from-[#0047AB] to-capsu-banner-end text-white shadow-md shadow-teal-600/25"
                             : "border-slate-300 bg-white text-slate-700 hover:border-teal-500 hover:bg-teal-50"
                         }`}
                       >
@@ -546,7 +546,7 @@ export default function EvaluationForm({
                   <span
                     aria-hidden="true"
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
-                      isSelected ? "border-[#0F9D8A] bg-[#0F9D8A] text-white" : "border-slate-300 bg-white group-hover:border-teal-400"
+                      isSelected ? "border-[#0047AB] bg-[#0047AB] text-white" : "border-slate-300 bg-white group-hover:border-teal-400"
                     }`}
                   >
                     {isSelected && <span className="h-2 w-2 rounded-full bg-white" />}
@@ -573,7 +573,7 @@ export default function EvaluationForm({
                   <span
                     aria-hidden="true"
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${
-                      isSelected ? "border-[#0F9D8A] bg-[#0F9D8A] text-white" : "border-slate-300 bg-white group-hover:border-teal-400"
+                      isSelected ? "border-[#0047AB] bg-[#0047AB] text-white" : "border-slate-300 bg-white group-hover:border-teal-400"
                     }`}
                   >
                     {isSelected && <CheckIcon className="h-3 w-3" />}
@@ -602,7 +602,7 @@ export default function EvaluationForm({
                   <span
                     className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-3 sm:min-w-28 sm:px-6 text-sm font-semibold transition ${FOCUS_RING} ${
                       isSelected
-                        ? "border-[#0F9D8A] bg-linear-to-b from-[#12AC97] to-[#0F9D8A] text-white shadow-md shadow-teal-600/25"
+                        ? "border-[#0047AB] bg-linear-to-b from-[#0047AB] to-capsu-banner-end text-white shadow-md shadow-teal-600/25"
                         : "border-slate-300 bg-white text-slate-700 hover:border-teal-500 hover:bg-teal-50"
                     }`}
                   >
@@ -722,7 +722,7 @@ export default function EvaluationForm({
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-2xl font-bold text-teal-800" aria-hidden="true">
                 ✓
               </div>
-              <h1 id="evaluation-submitted-title" className="mt-4 text-2xl font-bold tracking-tight text-[#1F3A5F]">
+              <h1 id="evaluation-submitted-title" className="mt-4 text-2xl font-bold tracking-tight text-[#0C356A]">
                 Evaluation submitted
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-600">
@@ -754,7 +754,7 @@ export default function EvaluationForm({
                   return (
                     <section key={section.id} className="overflow-hidden rounded-2xl border border-slate-200">
                       <header className="flex items-center justify-between gap-4 bg-slate-50 px-5 py-3">
-                        <h2 className="font-semibold text-[#1F3A5F]">{section.title}</h2>
+                        <h2 className="font-semibold text-[#0C356A]">{section.title}</h2>
                         <span className="text-sm font-semibold text-slate-700">
                           Section score: {sectionScore?.score.toFixed(2) ?? "N/A"}
                         </span>
@@ -790,7 +790,7 @@ export default function EvaluationForm({
 
             <Link
               href="/evaluation"
-              className="inline-flex w-full justify-center rounded-lg bg-[#0F9D8A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0C8575]"
+              className="inline-flex w-full justify-center rounded-lg bg-[#0047AB] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0C356A]"
             >
               Back to My Evaluations
             </Link>
@@ -811,7 +811,7 @@ export default function EvaluationForm({
 
             {/* Hero */}
             <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/50">
-              <div className="relative overflow-hidden bg-linear-to-br from-[#1F3A5F] via-[#1a4a5f] to-[#0F9D8A] px-4 py-5 text-white sm:px-8 sm:py-8">
+              <div className="relative overflow-hidden bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-4 py-5 text-white sm:px-8 sm:py-8">
                 <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
                 <div className="pointer-events-none absolute -bottom-20 -left-16 h-56 w-56 rounded-full bg-teal-300/20 blur-3xl" aria-hidden="true" />
                 <div className="relative">
@@ -851,7 +851,7 @@ export default function EvaluationForm({
             <div className="sticky top-2 z-10 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur-md sm:px-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <span className="text-sm font-semibold text-[#1F3A5F]">Evaluation progress</span>
+                  <span className="text-sm font-semibold text-[#0C356A]">Evaluation progress</span>
                   <span className="text-xs text-slate-600">
                     <span className="font-semibold tabular-nums">{answeredQuestions} of {totalQuestions}</span> answered
                   </span>
@@ -887,7 +887,7 @@ export default function EvaluationForm({
                     <p className="text-xs font-semibold text-slate-600">
                       Step {moduleIndex + 1} of {modules.length}
                     </p>
-                    <h2 id="current-module-title" ref={moduleHeading} tabIndex={-1} className="mt-1 scroll-mt-24 text-xl font-semibold text-[#1F3A5F]">
+                    <h2 id="current-module-title" ref={moduleHeading} tabIndex={-1} className="mt-1 scroll-mt-24 text-xl font-semibold text-[#0C356A]">
                       {currentModule.id !== "other" && `Module ${currentModule.id} — `}
                       {currentModule.title}
                     </h2>
@@ -938,7 +938,7 @@ export default function EvaluationForm({
                     <div className="divide-y divide-slate-200">
                       {currentModule.sections.map(section => (
                         <section key={section.id} className="px-4 py-5 sm:px-8 sm:py-7" aria-labelledby={`evaluation-section-${section.id}`}>
-                          <h3 id={`evaluation-section-${section.id}`} className="mb-5 text-base font-semibold text-[#1F3A5F]">
+                          <h3 id={`evaluation-section-${section.id}`} className="mb-5 text-base font-semibold text-[#0C356A]">
                             {section.title}
                           </h3>
                           <div className="divide-y divide-slate-100">
@@ -976,7 +976,7 @@ export default function EvaluationForm({
                     id="evaluation-form-action"
                     type="submit"
                     disabled={submitting}
-                    className="group inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0F9D8A] to-[#0C8575] px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/30 disabled:cursor-wait disabled:opacity-70 disabled:shadow-none"
+                    className="group inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0047AB] to-capsu-banner-end px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/30 disabled:cursor-wait disabled:opacity-70 disabled:shadow-none"
                   >
                     {submitting ? (
                       <>

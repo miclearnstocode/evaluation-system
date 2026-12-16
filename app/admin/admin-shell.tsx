@@ -72,7 +72,7 @@ function AdminNavigation({ currentPath, audience, onNavigate }: {
                     onClick={onNavigate}
                     className={`relative block rounded-xl border px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-200 ${
                       isActive
-                        ? "border-teal-300/20 bg-teal-300/15 pl-4 font-semibold text-teal-50 before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-300"
+                        ? "border-teal-300/20 bg-teal-300/15 pl-4 font-semibold text-teal-50 before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-capsu-gold"
                         : "border-transparent text-slate-200 hover:bg-white/10 hover:text-white"
                     }`}
                   >
@@ -181,7 +181,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
         Skip to content
       </a>
       <div className="flex min-h-screen flex-col md:flex-row">
-        <aside className="hidden shrink-0 bg-linear-to-b from-[#162B46] to-[#1F3A5F] text-white md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:flex-col md:self-start lg:w-60">
+        <aside className="hidden shrink-0 bg-linear-to-b from-capsu-banner-start to-capsu-banner-end text-white md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:flex-col md:self-start lg:w-60">
           <Link href={homeHref} className="flex items-center gap-3 border-b border-white/10 px-4 py-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-200">
             <Image
               src="/capsu-logo.png"
@@ -220,7 +220,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
                   aria-expanded={mobileMenuOpen}
                   aria-controls="mobile-admin-navigation"
                   onClick={() => setMobileMenuPath(mobileMenuOpen ? null : currentPath)}
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-[#1F3A5F] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 md:hidden"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-[#0C356A] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 md:hidden"
                 >
                   <span aria-hidden="true" className="grid gap-1">
                     <span className="h-0.5 w-4 rounded-full bg-current" />
@@ -231,13 +231,13 @@ export default function AdminShell({ children, audience = "admin" }: { children:
                 <div
                   id="mobile-admin-navigation"
                   hidden={!mobileMenuOpen}
-                  className="absolute inset-x-3 top-full mt-2 max-h-[calc(100dvh_-_5.5rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-[#162B46] text-white shadow-xl shadow-slate-900/25 md:hidden"
+                  className="absolute inset-x-3 top-full mt-2 max-h-[calc(100dvh_-_5.5rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-capsu-banner-start text-white shadow-xl shadow-slate-900/25 md:hidden"
                 >
                   <AdminNavigation currentPath={currentPath} audience={audience} onNavigate={() => setMobileMenuPath(null)} />
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-xs font-medium text-slate-500 md:hidden">CAPSU Evaluation System</p>
-                  <p className="truncate text-sm font-bold text-[#1F3A5F] sm:text-base">{consoleTitle}</p>
+                  <p className="truncate text-sm font-bold text-[#0C356A] sm:text-base">{consoleTitle}</p>
                 </div>
               </div>
               <div className="flex min-w-0 shrink-0 items-center gap-3">

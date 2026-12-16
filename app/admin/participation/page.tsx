@@ -103,7 +103,7 @@ export default function AdminParticipationPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-7">
-      <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-[#162B46] via-[#1F3A5F] to-[#126B64] px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
+      <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-2/3 bg-[linear-gradient(to_right,#ffffff14_1px,transparent_1px),linear-gradient(to_bottom,#ffffff14_1px,transparent_1px)] bg-size-[28px_28px] mask-[linear-gradient(to_left,black,transparent_85%)]" />
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div>
@@ -136,11 +136,11 @@ export default function AdminParticipationPage() {
         <dl aria-label="Participation totals" className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <dt className="text-sm font-semibold text-slate-700">Evaluated offices</dt>
-            <dd className="mt-3 text-4xl font-bold tracking-tight text-[#1F3A5F] tabular-nums">{items.length.toLocaleString()}</dd>
+            <dd className="mt-3 text-4xl font-bold tracking-tight text-[#0C356A] tabular-nums">{items.length.toLocaleString()}</dd>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <dt className="text-sm font-semibold text-slate-700">Submissions</dt>
-            <dd className="mt-3 text-4xl font-bold tracking-tight text-[#1F3A5F] tabular-nums">{totals.submitted.toLocaleString()}</dd>
+            <dd className="mt-3 text-4xl font-bold tracking-tight text-[#0C356A] tabular-nums">{totals.submitted.toLocaleString()}</dd>
             <dd className="mt-2 text-xs text-slate-600">of {totals.eligible.toLocaleString()} eligible submissions</dd>
           </div>
           <div className="rounded-2xl border border-teal-200 bg-teal-50 p-5 shadow-sm">
@@ -155,7 +155,7 @@ export default function AdminParticipationPage() {
 
       <section aria-labelledby="participation-report-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
-          <h2 id="participation-report-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Participation by office</h2>
+          <h2 id="participation-report-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Participation by office</h2>
         </div>
         {loading ? (
           <p role="status" className="px-5 py-8 text-sm text-slate-600 sm:px-6">Loading participation data…</p>

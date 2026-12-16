@@ -243,7 +243,7 @@ export default function MyEvaluationsPage() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <EvaluatorHeader currentPage="evaluations" />
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-7 sm:px-6 sm:py-10">
-        <section aria-labelledby="evaluations-title" className="overflow-hidden rounded-3xl bg-linear-to-br from-[#15324C] via-[#17485A] to-[#0C645C] px-5 py-6 text-white shadow-xl shadow-slate-900/10 sm:p-8">
+        <section aria-labelledby="evaluations-title" className="overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-5 py-6 text-white shadow-xl shadow-slate-900/10 sm:p-8">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,23rem)] lg:items-center">
             <div>
               <h1 id="evaluations-title" className="text-3xl font-bold tracking-tight sm:text-4xl">My Evaluations</h1>
@@ -256,7 +256,7 @@ export default function MyEvaluationsPage() {
             </div>
             {!loading && !error && (
               <dl aria-label="Evaluation overview" className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-white px-4 py-3.5 text-[#15324C] sm:px-5">
+                <div className="rounded-2xl bg-white px-4 py-3.5 text-[#0C356A] sm:px-5">
                   <dt className="text-xs font-semibold text-teal-800">Ready to evaluate</dt>
                   <dd className="mt-1 text-3xl font-bold tracking-tight tabular-nums">{readyCount}</dd>
                 </div>
@@ -288,7 +288,7 @@ export default function MyEvaluationsPage() {
         <div className={`grid items-start gap-5 sm:gap-6 ${!loading && !error ? "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]" : ""}`}>
           <section aria-labelledby="target-picker-title" className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
             <header className="border-b border-slate-100 px-5 py-5 sm:px-6">
-              <h2 id="target-picker-title" className="text-xl font-bold tracking-tight text-[#15324C]">Choose a target to evaluate</h2>
+              <h2 id="target-picker-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Choose a target to evaluate</h2>
               <p className="mt-1 text-sm leading-6 text-slate-600">Search by office, office head, or campus.</p>
             </header>
             <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
@@ -430,23 +430,25 @@ export default function MyEvaluationsPage() {
           </section>
 
           {!loading && !error && (
-            <section aria-labelledby="submitted-evaluations-title" className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
-              <header className="border-b border-slate-100 px-5 py-5 sm:px-6">
-                <h2 id="submitted-evaluations-title" className="text-xl font-bold tracking-tight text-[#15324C]">Submitted evaluations</h2>
+            <section aria-labelledby="submitted-evaluations-title" className="flex min-w-0 flex-col overflow-hidden lg:self-stretch lg:[contain:size] rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
+              <header className="shrink-0 border-b border-slate-100 px-5 py-5 sm:px-6 lg:pb-12">
+                <h2 id="submitted-evaluations-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Submitted evaluations</h2>
               </header>
               {submittedEvaluations.length > 0 ? (
-                <ul className="space-y-3 bg-slate-50/80 p-4 sm:p-5">
-                  {submittedEvaluations.map(evaluation => (
-                    <li key={evaluationKey(evaluation)} className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-200 hover:shadow-sm">
-                      <p className="wrap-anywhere font-semibold leading-5 text-[#15324C]">{evaluation.target_name}</p>
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <p className="wrap-anywhere text-xs font-medium text-slate-600">
-                          {[evaluation.office_head_name, locationOf(evaluation)].filter(Boolean).join(" · ")}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <div role="region" aria-labelledby="submitted-evaluations-title" tabIndex={0} className="m-4 min-h-0 max-h-[min(34rem,65dvh)] overflow-y-auto overscroll-y-contain rounded-2xl border border-slate-200 bg-slate-50/80 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 sm:m-5 lg:max-h-none lg:flex-1">
+                  <ul className="space-y-3 p-3">
+                    {submittedEvaluations.map(evaluation => (
+                      <li key={evaluationKey(evaluation)} className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-200 hover:shadow-sm">
+                        <p className="wrap-anywhere font-semibold leading-5 text-[#0C356A]">{evaluation.target_name}</p>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <p className="wrap-anywhere text-xs font-medium text-slate-600">
+                            {[evaluation.office_head_name, locationOf(evaluation)].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ) : (
                 <p className="px-5 py-6 text-sm leading-6 text-slate-600 sm:px-6">Your submitted evaluations will appear here.</p>
               )}
@@ -468,7 +470,7 @@ export default function MyEvaluationsPage() {
         {selected && (
           <div>
             <header className="border-b border-teal-100 bg-teal-50/80 px-5 py-5 sm:px-6">
-              <h2 id="target-dialog-title" className="wrap-anywhere text-xl font-bold tracking-tight text-[#15324C]">
+              <h2 id="target-dialog-title" className="wrap-anywhere text-xl font-bold tracking-tight text-[#0C356A]">
                 {selected.target_name}
               </h2>
               <p id="target-dialog-details" className="mt-2 wrap-anywhere text-sm leading-6 text-slate-600">

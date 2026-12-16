@@ -42,7 +42,7 @@ export default function AnnouncementsPage() {
       <PublicHeader current="/announcements/" />
 
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-10">
-        <section className="rounded-3xl bg-linear-to-br from-[#15324C] to-[#0C645C] p-6 text-white shadow-sm sm:p-9">
+        <section className="rounded-3xl bg-linear-to-br from-capsu-banner-start to-capsu-banner-end p-6 text-white shadow-sm sm:p-9">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Announcements</h1>
           <p className="mt-2 text-sm leading-6 text-teal-50 sm:text-base">News, system notices, and feature updates.</p>
         </section>
@@ -68,7 +68,7 @@ export default function AnnouncementsPage() {
                       <span className="rounded-full bg-teal-50 px-2.5 py-1 font-semibold text-teal-900">{announcementCategories[post.category]}</span>
                       {post.announcement_date && <time dateTime={post.announcement_date} className="text-slate-600">{dates.format(new Date(post.announcement_date))}</time>}
                     </div>
-                    <h2 className="mt-3 line-clamp-2 wrap-anywhere text-lg font-bold tracking-tight text-[#15324C]">{post.title}</h2>
+                    <h2 className="mt-3 line-clamp-2 wrap-anywhere text-lg font-bold tracking-tight text-[#0C356A]">{post.title}</h2>
                     <p className="mt-2 line-clamp-3 wrap-anywhere text-sm leading-6 text-slate-700">{post.body}</p>
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-5 text-sm">
                       <button type="button" aria-haspopup="dialog" aria-label={`Read announcement: ${post.title}`}
@@ -94,7 +94,7 @@ export default function AnnouncementsPage() {
               <span className="rounded-full bg-teal-50 px-3 py-1 font-semibold text-teal-900">{announcementCategories[selected.category]}</span>
               {selected.announcement_date && <time dateTime={selected.announcement_date} className="text-slate-600">{dates.format(new Date(selected.announcement_date))}</time>}
             </div>
-            <h2 id="announcement-detail-title" className="mt-3 wrap-anywhere text-2xl font-bold tracking-tight text-[#15324C] sm:text-3xl">{selected.title}</h2>
+            <h2 id="announcement-detail-title" className="mt-3 wrap-anywhere text-2xl font-bold tracking-tight text-[#0C356A] sm:text-3xl">{selected.title}</h2>
             <p className="mt-4 wrap-anywhere whitespace-pre-wrap text-sm leading-7 text-slate-700">{selected.body}</p>
             {selected.files.length > 0 && (
               <div className="mt-5 flex flex-wrap items-start gap-3 border-t border-slate-100 pt-4">

@@ -42,7 +42,7 @@ export default function IssueReportList({ reports }: { reports: IssueReport[] })
         {reports.map(report => (
           <li key={report.id}>
             <details className="rounded-xl border border-slate-200 bg-white">
-              <summary className="block w-full cursor-pointer list-none wrap-anywhere rounded-xl p-4 text-sm font-semibold text-[#15324C] hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
+              <summary className="block w-full cursor-pointer list-none wrap-anywhere rounded-xl p-4 text-sm font-semibold text-[#0C356A] hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
                 {report.title}
                 <span className="mt-1 block text-xs font-normal text-slate-600">
                   {categoryLabels[report.category]} · <time dateTime={report.created_at}>{dateFormat.format(new Date(report.created_at))}</time>
@@ -65,7 +65,7 @@ export default function IssueReportList({ reports }: { reports: IssueReport[] })
       <dialog ref={dialogRef} aria-labelledby="issue-image-title" onClose={() => setSelected(null)}
         className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl backdrop:bg-slate-950/60 sm:p-6">
         <header className="mb-4 flex items-start justify-between gap-4">
-          <h2 id="issue-image-title" className="wrap-anywhere text-lg font-bold text-[#15324C]">{selected?.title} · Attachment</h2>
+          <h2 id="issue-image-title" className="wrap-anywhere text-lg font-bold text-[#0C356A]">{selected?.title} · Attachment</h2>
           <button type="button" onClick={() => dialogRef.current?.close()} className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Close</button>
         </header>
         {imageStatus === "loading" && <p role="status" className="text-sm text-slate-600">Loading image…</p>}

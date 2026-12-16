@@ -21,13 +21,13 @@ type EvaluatorData = {
   total_score?: number | string | null;
   mean_score?: number | string | null;
 };
-const MODULE_AREAS = [
-  { id: "A", title: "Service Performance" },
-  { id: "B", title: "Leadership Practices" },
-  { id: "C", title: "Management and Accountability" },
-  { id: "D", title: "Overall Satisfaction" },
+const RATING_MAX = 5;
+const PERFORMANCE_MODULES = [
+  { id: "A", title: "Service Performance", weight: 40 },
+  { id: "B", title: "Leadership Practices", weight: 30 },
+  { id: "C", title: "Management and Accountability", weight: 30 },
 ] as const;
-type ModuleId = (typeof MODULE_AREAS)[number]["id"];
+type ModuleId = (typeof PERFORMANCE_MODULES)[number]["id"] | "D";
 type ModuleMeans = Partial<Record<ModuleId, number | null>>;
 type ModuleCounts = Partial<Record<ModuleId, number>>;
 type ModuleContributions = Partial<Record<Exclude<ModuleId, "D">, {
@@ -77,32 +77,36 @@ function ModuleMeanScores({
   contributions: ModuleContributions;
   availabilityMessage: string;
 }) {
-  const scaleMaximum = Math.max(5, ...MODULE_AREAS.map(({ id }) => means[id] ?? 0));
+  const satisfactionMean = means.D ?? null;
+  const satisfactionCount = eligibleCounts.D ?? 0;
+  const satisfactionFill = Math.min(100, Math.max(0, (satisfactionMean ?? 0) / RATING_MAX * 100));
 
   return (
     <section aria-labelledby="module-mean-scores-title" className="border-b border-slate-200 px-5 py-5 sm:px-6">
       <div className="overflow-hidden rounded-2xl border border-slate-200">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-teal-100 bg-teal-50 px-4 py-4 sm:px-5">
           <div>
-            <h3 id="module-mean-scores-title" className="font-semibold text-[#1F3A5F]">Mean scores by module</h3>
-            <p className="mt-1 text-sm text-slate-600">Module D is reported separately.</p>
+            <h3 id="module-mean-scores-title" className="font-semibold text-[#0C356A]">Mean scores by module</h3>
           </div>
           <div>
-            <p className="text-xs font-semibold text-teal-800">Office performance percentage</p>
+            <p className="text-xs font-semibold text-teal-800">Office performance (adjusted for scored modules)</p>
             <p className="text-2xl font-bold tabular-nums text-teal-950">{officePercentage === null ? "—" : `${scoreLabel(officePercentage)}%`}</p>
           </div>
         </header>
         <ul className="space-y-5 px-4 py-5 sm:px-5">
-          {MODULE_AREAS.map(({ id, title }) => {
+          {PERFORMANCE_MODULES.map(({ id, title, weight }) => {
             const mean = means[id] ?? null;
             const count = eligibleCounts[id];
-            const contribution = id === "D" ? undefined : contributions[id];
-            const barWidth = mean === null ? 0 : Math.max(0, mean / scaleMaximum * 100);
+            const contribution = contributions[id];
+            const scoreRatio = contribution && contribution.max_points > 0
+              ? contribution.percentage_points / contribution.max_points
+              : (mean ?? 0) / RATING_MAX;
+            const barWidth = mean === null ? 0 : Math.min(100, Math.max(0, scoreRatio * 100));
             return (
               <li key={id} className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="font-semibold text-slate-800">{id}. {title}</span>
-                  <span className="shrink-0 font-semibold tabular-nums text-[#1F3A5F]">
+                  <span className="shrink-0 font-semibold tabular-nums text-[#0C356A]">
                     {mean === null ? <><span aria-hidden="true">—</span><span className="sr-only">Score unavailable</span></> : scoreLabel(mean)}
                   </span>
                 </div>
@@ -115,9 +119,9 @@ function ModuleMeanScores({
                       {count.toLocaleString()} eligible {count === 1 ? "evaluator" : "evaluators"}
                     </p>
                   )}
-                  {contribution && (
+                  {mean !== null && (
                     <p className="font-semibold tabular-nums text-teal-800">
-                      {scoreLabel(contribution.percentage_points)}% of {Number(contribution.max_points.toFixed(2))}%
+                      {scoreLabel(scoreRatio * weight)}% of {weight}%
                     </p>
                   )}
                 </div>
@@ -126,10 +130,35 @@ function ModuleMeanScores({
           })}
         </ul>
         <div className="space-y-1 border-t border-slate-100 px-4 py-3 text-xs leading-5 text-slate-600 sm:px-5">
-          <p>Base weights are A 40%, B 30%, and C 30%. When a module has no qualifying ratings, its weight is redistributed across the scored modules. The total uses unrounded scores.</p>
+          <p>Each module shows its contribution at its base weight. The office performance percentage redistributes the weights of modules without qualifying ratings.</p>
           {availabilityMessage && <p role="status">{availabilityMessage}</p>}
         </div>
       </div>
+      <section aria-labelledby="satisfaction-mean-title" className="mt-4 rounded-2xl border border-slate-200 p-5">
+        <h3 id="satisfaction-mean-title" className="font-semibold text-[#0C356A]">D. Overall Satisfaction</h3>
+        {satisfactionMean === null ? (
+          <p className="mt-2 text-sm text-slate-600">No satisfaction ratings available.</p>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center gap-5">
+            <svg aria-hidden="true" viewBox="0 0 112 112" className="size-[112px] shrink-0">
+              <circle cx="56" cy="56" r="49" fill="none" stroke="#e2e8f0" strokeWidth="14" />
+              {satisfactionFill > 0 && (
+                <circle cx="56" cy="56" r="49" fill="none" stroke="#0047AB" strokeWidth="14"
+                  strokeLinecap="round" pathLength="100"
+                  strokeDasharray={satisfactionFill === 100 ? undefined : `${satisfactionFill} 100`}
+                  transform="rotate(-90 56 56)" />
+              )}
+            </svg>
+            <div>
+              <p className="text-sm text-slate-600">Mean satisfaction score</p>
+              <p className="text-2xl font-bold tabular-nums text-[#0C356A]">{scoreLabel(satisfactionMean)} / {RATING_MAX}</p>
+              <p className="text-xs text-slate-600">
+                {satisfactionCount.toLocaleString()} eligible {satisfactionCount === 1 ? "evaluator" : "evaluators"}
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
     </section>
   );
 }
@@ -273,7 +302,7 @@ export function SubmissionsOverview() {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
         <aside aria-labelledby="review-targets-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
-            <h2 id="review-targets-title" className="font-semibold text-[#1F3A5F]">Evaluation targets</h2>
+            <h2 id="review-targets-title" className="font-semibold text-[#0C356A]">Evaluation targets</h2>
             {selectedCycle && (
               <p className="mt-1 text-xs text-slate-600">{availableTargets.length} in this cycle</p>
             )}
@@ -314,7 +343,7 @@ export function SubmissionsOverview() {
 
         <section aria-labelledby="review-office-title" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 px-5 py-5 sm:px-6">
-            <h2 id="review-office-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">
+            <h2 id="review-office-title" className="text-xl font-bold tracking-tight text-[#0C356A]">
               {currentTarget?.name ?? "Office review"}
             </h2>
             {currentTargetSubtitle && (
@@ -337,15 +366,15 @@ export function SubmissionsOverview() {
               <dl aria-label="Office submission summary" className="grid grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-3 sm:px-6">
                 <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
                   <dt className="text-xs font-semibold text-slate-600">Submitted</dt>
-                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{submittedCount}</dd>
+                  <dd className="mt-1 text-2xl font-bold text-[#0C356A] tabular-nums">{submittedCount}</dd>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
                   <dt className="text-xs font-semibold text-slate-600">Valid</dt>
-                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{validCount}</dd>
+                  <dd className="mt-1 text-2xl font-bold text-[#0C356A] tabular-nums">{validCount}</dd>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
                   <dt className="text-xs font-semibold text-slate-600">Excluded</dt>
-                  <dd className="mt-1 text-2xl font-bold text-[#1F3A5F] tabular-nums">{excludedCount}</dd>
+                  <dd className="mt-1 text-2xl font-bold text-[#0C356A] tabular-nums">{excludedCount}</dd>
                 </div>
               </dl>
 

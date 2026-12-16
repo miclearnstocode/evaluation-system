@@ -2,10 +2,41 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #0C356A;
+}
+
+@theme {
+  --color-capsu-sky: #87CEEB;
+  --color-capsu-gold: #FFD700;
+  --color-capsu-blue: #0047AB;
+  --color-capsu-deep-blue: #0C356A;
+  --color-capsu-light-teal: #01F9C6;
+  --color-capsu-yellow: #FFF200;
+  --color-capsu-light-blue: #02CCFE;
+  --color-capsu-neutral: #E5E4E2;
 }
 
 @theme inline {
+  --color-capsu-banner-start: color-mix(in srgb, var(--color-capsu-blue) 74%, var(--color-capsu-sky));
+  --color-capsu-banner-middle: color-mix(in srgb, var(--color-capsu-blue) 70%, var(--color-capsu-sky));
+  --color-capsu-banner-end: color-mix(in srgb, var(--color-capsu-blue) 66%, var(--color-capsu-sky));
+  --color-capsu-sky-tint: color-mix(in srgb, var(--color-capsu-sky) 34%, white);
+  /* The existing teal utilities carry the app's primary action and focus styles. */
+  --color-teal-50: color-mix(in srgb, var(--color-capsu-sky) 13%, white);
+  --color-teal-100: color-mix(in srgb, var(--color-capsu-sky) 30%, white);
+  --color-teal-200: color-mix(in srgb, var(--color-capsu-sky) 60%, white);
+  --color-teal-300: var(--color-capsu-sky);
+  --color-teal-400: var(--color-capsu-light-blue);
+  --color-teal-500: color-mix(in srgb, var(--color-capsu-blue) 82%, var(--color-capsu-sky));
+  --color-teal-600: var(--color-capsu-blue);
+  --color-teal-700: var(--color-capsu-blue);
+  --color-teal-800: var(--color-capsu-deep-blue);
+  --color-teal-900: var(--color-capsu-deep-blue);
+  --color-teal-950: color-mix(in srgb, var(--color-capsu-deep-blue) 85%, black);
+  --color-slate-50: color-mix(in srgb, var(--color-capsu-neutral) 23%, white);
+  --color-slate-100: color-mix(in srgb, var(--color-capsu-neutral) 44%, white);
+  --color-slate-200: var(--color-capsu-neutral);
+  --color-slate-300: color-mix(in srgb, var(--color-capsu-neutral) 84%, var(--color-capsu-deep-blue));
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -14,7 +45,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
+    --background: #172b45;
     --foreground: #ededed;
   }
 }

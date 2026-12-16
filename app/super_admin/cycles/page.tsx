@@ -164,7 +164,7 @@ export default function SuperAdminCyclesPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-7">
-      <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-[#162B46] via-[#1F3A5F] to-[#126B64] px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
+      <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-2/3 bg-[linear-gradient(to_right,#ffffff14_1px,transparent_1px),linear-gradient(to_bottom,#ffffff14_1px,transparent_1px)] bg-size-[28px_28px] mask-[linear-gradient(to_left,black,transparent_85%)]" />
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div>
@@ -190,7 +190,7 @@ export default function SuperAdminCyclesPage() {
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <section aria-labelledby="cycle-directory-title" className="min-w-0">
-          <h2 id="cycle-directory-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Cycle directory</h2>
+          <h2 id="cycle-directory-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Cycle directory</h2>
           {loading ? (
             <p role="status" className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Loading cycles…</p>
           ) : cycles.length === 0 ? (
@@ -207,7 +207,7 @@ export default function SuperAdminCyclesPage() {
                   <li key={cycle.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="text-lg font-semibold wrap-break-word text-[#1F3A5F]">{cycle.name}</h3>
+                        <h3 className="text-lg font-semibold wrap-break-word text-[#0C356A]">{cycle.name}</h3>
                         <p className="mt-1 text-sm text-slate-600">{cycle.survey_title}</p>
                       </div>
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${status?.badge ?? "bg-slate-100 text-slate-700 ring-slate-200"}`}>
@@ -311,7 +311,7 @@ export default function SuperAdminCyclesPage() {
 
         <form onSubmit={createCycle} aria-labelledby="create-cycle-title" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
-            <h2 id="create-cycle-title" className="text-lg font-semibold text-[#1F3A5F]">Create a cycle</h2>
+            <h2 id="create-cycle-title" className="text-lg font-semibold text-[#0C356A]">Create a cycle</h2>
             <p className="mt-1 text-sm text-slate-600">New cycles include all active evaluation targets.</p>
           </div>
           <div className="space-y-4 p-5">

@@ -177,7 +177,7 @@ export default function OfficeStandingPage({
       {!!items.length && (
         <section aria-labelledby="office-scores-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-            <h2 id="office-scores-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Office scores</h2>
+            <h2 id="office-scores-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Office scores</h2>
             {selectedCycle?.status === "open" && (
               <p className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
                 Refreshes every 10 seconds
@@ -187,7 +187,7 @@ export default function OfficeStandingPage({
           <div className="max-h-128 overflow-auto">
             <table className="w-full min-w-152 text-left text-sm">
               <thead>
-                <tr className="sticky top-0 bg-slate-50 text-[#1F3A5F]">
+                <tr className="sticky top-0 bg-slate-50 text-[#0C356A]">
                   <th scope="col" className="px-5 py-3.5 font-semibold">Office</th>
                   {role === "super_admin" && (
                     <th scope="col" className="px-5 py-3.5 text-right font-semibold">Responses</th>
@@ -248,7 +248,7 @@ export default function OfficeStandingPage({
         {role === "super_admin" && selectedTarget && (
           <>
             <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-              <h2 id="office-score-details-title" className="min-w-0 wrap-anywhere text-xl font-bold text-[#1F3A5F]">{selectedTarget.target_name}</h2>
+              <h2 id="office-score-details-title" className="min-w-0 wrap-anywhere text-xl font-bold text-[#0C356A]">{selectedTarget.target_name}</h2>
               <button type="button" onClick={() => detailsDialog.current?.close()}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-teal-50">
                 Close
@@ -257,7 +257,7 @@ export default function OfficeStandingPage({
             <div className="grid gap-5 lg:grid-cols-2">
               <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="border-b border-slate-200 px-5 py-4">
-                  <h3 className="font-semibold text-[#1F3A5F]">Mean score by module</h3>
+                  <h3 className="font-semibold text-[#0C356A]">Mean score by module</h3>
                 </div>
                 <div className="divide-y divide-slate-100">
                   {scoredModules.map((module) => (
@@ -274,12 +274,12 @@ export default function OfficeStandingPage({
 
               <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="border-b border-slate-200 px-5 py-4">
-                  <h3 className="font-semibold text-[#1F3A5F]">Evaluator mean scores</h3>
+                  <h3 className="font-semibold text-[#0C356A]">Evaluator mean scores</h3>
                 </div>
                 <div className="max-h-80 overflow-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="sticky top-0 bg-slate-50 text-[#1F3A5F]">
+                      <tr className="sticky top-0 bg-slate-50 text-[#0C356A]">
                         <th scope="col" className="px-5 py-3 font-semibold">Evaluator</th>
                         <th scope="col" className="px-5 py-3 text-right font-semibold">Mean score</th>
                       </tr>

@@ -10,7 +10,7 @@ export default function ThankYouPage() {
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-2xl font-bold text-teal-800" aria-hidden="true">
             ✓
           </div>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#1F3A5F]">
+          <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#0C356A]">
             Evaluation submitted
           </h1>
           <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">
@@ -18,7 +18,7 @@ export default function ThankYouPage() {
           </p>
           <Link
             href="/evaluation"
-            className="mt-7 inline-flex min-h-11 w-full items-center justify-center rounded-lg sm:w-auto bg-[#0F9D8A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0C8575]"
+            className="mt-7 inline-flex min-h-11 w-full items-center justify-center rounded-lg sm:w-auto bg-[#0047AB] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0C356A]"
           >
             Back to My Evaluations
           </Link>

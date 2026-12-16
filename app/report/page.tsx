@@ -62,14 +62,14 @@ export default function ReportPage() {
       <AuthBuilding />
       <PublicHeader current="/report/" />
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 sm:py-10">
-        <section className="rounded-3xl bg-linear-to-br from-[#15324C] to-[#0C645C] p-6 text-white sm:p-8">
+        <section className="rounded-3xl bg-linear-to-br from-capsu-banner-start to-capsu-banner-end p-6 text-white sm:p-8">
           <h1 className="text-3xl font-bold tracking-tight">Report an issue</h1>
           <p className="mt-2 text-sm leading-6 text-teal-50">Report a bug or error, raise a concern, or suggest an improvement.</p>
         </section>
         {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
         {signedOut ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6">
-            <h2 className="font-bold text-[#15324C]">Sign in to file a report</h2>
+            <h2 className="font-bold text-[#0C356A]">Sign in to file a report</h2>
             <p className="mt-2 text-sm text-slate-600">Use your portal account to submit an issue.</p>
             <div className="mt-4 max-w-sm">
               <GoogleSignIn onProfile={completeProfile} onAuthenticated={showReportForm} />
@@ -78,7 +78,7 @@ export default function ReportPage() {
         ) : signedIn ? (
           <div className="mx-auto w-full max-w-2xl">
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <h2 className="font-bold text-[#15324C]">File a report</h2>
+              <h2 className="font-bold text-[#0C356A]">File a report</h2>
               <form className="mt-4 space-y-4" onSubmit={submit}>
                 <fieldset disabled={busy} className="space-y-4">
                   <label className="block text-sm font-semibold">Issue type
