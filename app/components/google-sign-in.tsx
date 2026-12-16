@@ -47,6 +47,14 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
   const [googleError, setGoogleError] = useState("");
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [slowSignIn, setSlowSignIn] = useState(false);
+  const [messengerWebView, setMessengerWebView] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setMessengerWebView(/FBAN|FBAV|Messenger/i.test(navigator.userAgent));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,8 +72,8 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
   useEffect(() => {
     if (!googleConfig) return;
     if (googleIdentity()) {
-      setGoogleReady(true);
-      return;
+      const frame = window.requestAnimationFrame(() => setGoogleReady(true));
+      return () => window.cancelAnimationFrame(frame);
     }
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client?hl=en";
@@ -148,6 +156,11 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
 
   return (
     <div className="space-y-2">
+      {messengerWebView && (
+        <p role="status" className="text-sm leading-6 text-slate-600">
+          Google sign-in is enabled in Messenger. If the Google prompt does not open, use Messenger&apos;s menu to open this page in your browser.
+        </p>
+      )}
       {googleConfig && (
         <>
           {!googleReady && !googleError && <p role="status" className="text-sm text-slate-600">Waiting for Google sign-in to load…</p>}
