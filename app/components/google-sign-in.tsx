@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch, signInRequest } from "../lib/api";
+import { ApiRequestError, apiFetch, signInRequest } from "../lib/api";
 
 type GoogleConfig = { client_id: string; nonce: string };
 export type GoogleProfile = {
@@ -47,14 +47,6 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
   const [googleError, setGoogleError] = useState("");
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [slowSignIn, setSlowSignIn] = useState(false);
-  const [messengerWebView, setMessengerWebView] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      setMessengerWebView(/FBAN|FBAV|Messenger/i.test(navigator.userAgent));
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,7 +57,16 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
         else if (config.client_id) setGoogleConfig(config);
         else setGoogleError("Google sign-in is currently unavailable.");
       })
-      .catch(() => { if (!controller.signal.aborted) setGoogleError("Google sign-in is temporarily unavailable."); });
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiRequestError) {
+          setGoogleError(`Google sign-in setup failed (HTTP ${error.status}). Please try again.`);
+        } else if (error instanceof Error && error.name === "TimeoutError") {
+          setGoogleError("Google sign-in setup timed out. Check your connection and try again.");
+        } else {
+          setGoogleError("Could not reach the Google sign-in service. Check your connection and try again.");
+        }
+      });
     return () => controller.abort();
   }, [onProfile, resumeRegistration, retryAttempt]);
 
@@ -156,11 +157,6 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
 
   return (
     <div className="space-y-2">
-      {messengerWebView && (
-        <p role="status" className="text-sm leading-6 text-slate-600">
-          Google sign-in is enabled in Messenger. If the Google prompt does not open, use Messenger&apos;s menu to open this page in your browser.
-        </p>
-      )}
       {googleConfig && (
         <>
           {!googleReady && !googleError && <p role="status" className="text-sm text-slate-600">Waiting for Google sign-in to load…</p>}

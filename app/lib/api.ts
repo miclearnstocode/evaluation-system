@@ -109,8 +109,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       } catch (error) {
         if (init.signal?.aborted) throw error;
         const transportError = error instanceof TypeError;
-        const gatewayError = error instanceof ApiRequestError && (error.status === 502 || error.status === 504);
-        if (!transportError && !(canRetry && gatewayError)) throw error;
+        const retryableServerError =
+          error instanceof ApiRequestError && [502, 503, 504].includes(error.status);
+        if (!transportError && !(canRetry && retryableServerError)) throw error;
         if (!canRetry) {
           throw new Error(readOnly
             ? "The connection was interrupted. Please try again."
