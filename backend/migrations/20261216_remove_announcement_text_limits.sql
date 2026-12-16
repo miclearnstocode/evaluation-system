@@ -1,0 +1,3 @@
+ALTER TABLE announcements
+  MODIFY title LONGTEXT NOT NULL,
+  MODIFY body LONGTEXT NOT NULL;

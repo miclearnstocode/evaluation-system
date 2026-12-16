@@ -86,7 +86,7 @@ export default function AdminAnnouncementsPage() {
           <form key={`${selected?.id ?? "new"}:${revision}`} className="mt-5 space-y-4" onSubmit={save}>
             <fieldset className="space-y-4" disabled={busy}>
               <label className="block text-sm font-semibold">Title
-                <input className={field} name="title" required maxLength={180} defaultValue={selected?.title} />
+                <input className={field} name="title" required defaultValue={selected?.title} />
               </label>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-semibold">Category
@@ -107,7 +107,7 @@ export default function AdminAnnouncementsPage() {
                   required />
               </label>
               <label className="block text-sm font-semibold">Message
-                <textarea className={field} name="body" required maxLength={10000} rows={6} defaultValue={selected?.body} />
+                <textarea className={field} name="body" required rows={6} defaultValue={selected?.body} />
               </label>
               <label className="block text-sm font-semibold">QR code image <span className="font-normal text-slate-600">(optional)</span>
                 <input className={field} type="file" name="qr" accept={images} aria-describedby="announcement-file-help" />

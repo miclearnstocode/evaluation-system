@@ -407,9 +407,9 @@ JOIN offices o
 
 CREATE TABLE announcements (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  title VARCHAR(180) NOT NULL,
+  title LONGTEXT NOT NULL,
   category ENUM('news', 'system_update', 'feature_update') NOT NULL,
-  body TEXT NOT NULL,
+  body LONGTEXT NOT NULL,
   published_at DATETIME NULL,
   announcement_date DATE NULL,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

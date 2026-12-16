@@ -9,7 +9,10 @@ For an existing database, apply
 [20261123_remove_cycle_survey_snapshots.sql](./migrations/20261123_remove_cycle_survey_snapshots.sql)
 to remove the obsolete cycle snapshot tables and
 [20261207_add_evaluator_response_toggle.sql](./migrations/20261207_add_evaluator_response_toggle.sql)
-to add the evaluator response inclusion toggle.
+to add the evaluator response inclusion toggle. Apply
+[20261216_remove_announcement_text_limits.sql](./migrations/20261216_remove_announcement_text_limits.sql)
+to remove the announcement title and message character limits on an existing
+installation.
 
 ## Relationship diagram
 

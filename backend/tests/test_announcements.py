@@ -64,12 +64,48 @@ class AnnouncementTests(TestCase):
             "backend.routes.announcements.connection", self.connection
         ):
             response = self.client.post("/api/admin/announcements", data={
-                "title": "News", "category": "news", "body": "Text only.", "status": "published",
+                "title": "News", "category": "news", "body": "x", "status": "published",
                 "qr": (BytesIO(), ""), "attachments": (BytesIO(), ""),
             })
         self.assertEqual(response.status_code, 201)
         self.conn.commit.assert_called_once()
         self.assertFalse(any("announcement_files" in call.args[0] for call in self.cursor.execute.call_args_list))
+
+    def test_title_and_message_are_required(self):
+        requests = (
+            {"title": "", "body": "Message"},
+            {"title": "Title", "body": " "},
+        )
+        for data in requests:
+            with self.subTest(data=data), patch(
+                "backend.core._current_user", return_value={"id": 4, "role": "admin"}
+            ):
+                response = self.client.post("/api/admin/announcements", data={
+                    **data, "category": "news", "status": "draft",
+                })
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.get_json()["error"], "Title and message are required.")
+
+    def test_title_and_message_can_exceed_previous_character_limits(self):
+        title = "T" * 181
+        body = "M" * 10001
+        with patch("backend.core._current_user", return_value={"id": 4, "role": "admin"}), patch(
+            "backend.routes.announcements.connection", self.connection
+        ):
+            response = self.client.post("/api/admin/announcements", data={
+                "title": title,
+                "category": "news",
+                "body": body,
+                "status": "draft",
+            })
+
+        self.assertEqual(response.status_code, 201)
+        insert = next(
+            call for call in self.cursor.execute.call_args_list
+            if call.args[0].startswith("INSERT INTO announcements")
+        )
+        self.assertEqual(insert.args[1][0], title)
+        self.assertEqual(insert.args[1][2], body)
 
     def test_attachment_accepts_twenty_megabytes_and_rejects_larger_files(self):
         pdf = b"%PDF-1.7".ljust(20 * 1024 * 1024, b" ")

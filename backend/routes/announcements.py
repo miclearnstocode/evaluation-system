@@ -128,8 +128,8 @@ def save_announcement(announcement_id=None):
             raise ValueError
     except ValueError:
         raise ApiError("Enter a valid announcement date.") from None
-    if not 1 <= len(title) <= 180 or not 1 <= len(body) <= 10000:
-        raise ApiError("Enter a title up to 180 characters and a message up to 10,000 characters.")
+    if not title or not body:
+        raise ApiError("Title and message are required.")
     if category not in CATEGORIES or status not in {"draft", "published"}:
         raise ApiError("Select a valid category and publication status.")
     uploads = [file for file in request.files.getlist("attachments") if file.filename]
