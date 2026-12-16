@@ -36,6 +36,8 @@ For production, build the frontend with the root `.env.production` and run Flask
 
 The Google sign-in button uses redirect UX in Messenger and popup UX in other browsers. For the `https://evaluation.capsu.edu.ph` deployment, add `https://evaluation.capsu.edu.ph/api/auth/google/redirect` as an authorized redirect URI for the Google OAuth web client. The redirect endpoint validates Google Identity Services' `g_csrf_token` cookie/body pair before verifying the ID token.
 
+Apache deployments redirect HTTP requests for `evaluation.capsu.edu.ph` and `gsu.capsu.edu.ph` to HTTPS and send `Strict-Transport-Security: max-age=31536000; includeSubDomains` on HTTPS responses. The deploy script adds these rules to the preserved document-root `.htaccess`; for manual uploads, add the same rules there. `includeSubDomains` requires all subdomains of those hosts to support HTTPS. HSTS is not preloaded, so the first visit should use an HTTPS link.
+
 ## Bluehost cPanel static frontend
 
 Run `npm run build` from the repository root. Next.js writes the static site to `out/`. In cPanel File Manager, upload the **contents** of `out/` (including `_next/`) into the domain's document root, usually `public_html/`. The build uses trailing slashes so Apache can serve each route's `index.html`.

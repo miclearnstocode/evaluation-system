@@ -4,6 +4,11 @@ Options -Indexes -MultiViews
     RewriteEngine On
     RewriteBase /
 
+    # Keep production traffic on HTTPS.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP_HOST} ^(evaluation|gsu)\.capsu\.edu\.ph$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=308,L,NE]
+
     # API relay (PHP)
     RewriteRule ^api(/.*)?$ /api-relay.php [L,QSA]
 
@@ -42,3 +47,9 @@ ErrorDocument 404 /404.html
 <IfModule mime_module>
   AddHandler application/x-httpd-ea-php82 .php .php8 .phtml
 </IfModule>
+
+# BEGIN evaluation-system HSTS
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+# END evaluation-system HSTS

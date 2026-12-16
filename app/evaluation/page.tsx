@@ -555,7 +555,7 @@ export default function MyEvaluationsPage() {
           </section>
 
           {!loading && !error && (
-            <section aria-labelledby="submitted-evaluations-title" className="flex min-w-0 flex-col overflow-hidden lg:self-stretch lg:[contain:size] rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
+            <section aria-labelledby="submitted-evaluations-title" className="flex min-w-0 flex-col overflow-hidden lg:self-stretch lg:contain-[size] rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
               <header className="shrink-0 border-b border-slate-100 px-5 py-5 sm:px-6 lg:pb-12">
                 <h2 id="submitted-evaluations-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Submitted evaluations</h2>
               </header>
@@ -590,7 +590,7 @@ export default function MyEvaluationsPage() {
         onClick={event => {
           if (event.target === event.currentTarget) closeTargetDialog();
         }}
-        className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm"
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm"
       >
         {selected && (
           <div>

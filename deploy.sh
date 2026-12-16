@@ -43,6 +43,24 @@ for f in .htaccess api-relay.php; do
 done
 rm -rf "$BACKUP_DIR"
 
+# Keep production requests on HTTPS before any other rewrite rule.
+if [ -f ".htaccess" ] && ! grep -Fq "# BEGIN evaluation-system HTTPS" .htaccess; then
+  TEMP_HTACCESS=$(mktemp .htaccess.XXXXXX)
+  cat > "$TEMP_HTACCESS" <<'EOF'
+# BEGIN evaluation-system HTTPS
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP_HOST} ^(evaluation|gsu)\.capsu\.edu\.ph$ [NC]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=308,L,NE]
+</IfModule>
+# END evaluation-system HTTPS
+EOF
+  cat .htaccess >> "$TEMP_HTACCESS"
+  mv "$TEMP_HTACCESS" .htaccess
+  echo "🔒 Added HTTPS-only redirects for production hosts"
+fi
+
 if [ -f ".htaccess" ] && ! grep -Fq "# BEGIN evaluation-system performance" .htaccess; then
   cat >> .htaccess <<'EOF'
 
@@ -70,6 +88,18 @@ if [ -f ".htaccess" ] && ! grep -Fq "# BEGIN evaluation-system performance" .hta
 # END evaluation-system performance
 EOF
   echo "⚡ Added guarded compression and static asset caching rules to .htaccess"
+fi
+
+if [ -f ".htaccess" ] && ! grep -Fq "# BEGIN evaluation-system HSTS" .htaccess; then
+  cat >> .htaccess <<'EOF'
+
+# BEGIN evaluation-system HSTS
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+# END evaluation-system HSTS
+EOF
+  echo "🔐 Added HSTS for HTTPS responses"
 fi
 
 echo "🧹 Removing the zip file..."

@@ -264,7 +264,7 @@ export default function OfficeStandingPage({
         id="office-score-details"
         aria-labelledby="office-score-details-title"
         onClose={() => setSelectedTargetId(null)}
-        className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm sm:p-6"
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm sm:p-6"
       >
         {role === "super_admin" && selectedTarget && (
           <>
