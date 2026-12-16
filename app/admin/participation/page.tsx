@@ -3,12 +3,20 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 
+const roleLabels: Record<string, string> = {
+  teaching_faculty: "Teaching / Faculty",
+  non_teaching_staff: "Non-Teaching / Administrative Staff",
+  student_leader: "Student Leader",
+  campus_administrator_satellite_director: "Campus Administrator / Satellite College Director",
+  director: "Director",
+  vice_president: "Vice President",
+};
+
 type Cycle = { id: number; name: string; status: string };
 type Participation = {
   id: number;
   target_name: string;
-  target_office: string | null;
-  evaluator_offices: string[];
+  evaluator_roles: string[];
   eligible: number;
   submitted: number;
   percent: number;
@@ -19,7 +27,7 @@ type SortOrder = "asc" | "desc";
 type Report = { cycleId: string; items: Participation[]; error: string };
 
 const reportColumns: { field: SortField; label: string }[] = [
-  { field: "target_name", label: "Evaluation target" },
+  { field: "target_name", label: "Office" },
   { field: "eligible", label: "Eligible" },
   { field: "submitted", label: "Submitted" },
   { field: "percent", label: "Completion" },
@@ -54,7 +62,8 @@ export default function AdminParticipationPage() {
     let active = true;
     apiFetch<{ items: Participation[] }>(`/api/admin/participation?cycle_id=${encodeURIComponent(cycleId)}`)
       .then(({ items }) => {
-        if (active) setReport({ cycleId, items, error: "" });
+        const offices = items.filter((item) => item.submitted > 0);
+        if (active) setReport({ cycleId, items: offices, error: "" });
       })
       .catch((requestError: Error) => {
         if (active) setReport({ cycleId, items: [], error: requestError.message });
@@ -126,7 +135,7 @@ export default function AdminParticipationPage() {
       {!loading && !error && cycleId && items.length > 0 && (
         <dl aria-label="Participation totals" className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <dt className="text-sm font-semibold text-slate-700">Evaluation targets</dt>
+            <dt className="text-sm font-semibold text-slate-700">Evaluated offices</dt>
             <dd className="mt-3 text-4xl font-bold tracking-tight text-[#1F3A5F] tabular-nums">{items.length.toLocaleString()}</dd>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -146,7 +155,7 @@ export default function AdminParticipationPage() {
 
       <section aria-labelledby="participation-report-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
-          <h2 id="participation-report-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Participation by target</h2>
+          <h2 id="participation-report-title" className="text-xl font-bold tracking-tight text-[#1F3A5F]">Participation by office</h2>
         </div>
         {loading ? (
           <p role="status" className="px-5 py-8 text-sm text-slate-600 sm:px-6">Loading participation data…</p>
@@ -155,7 +164,7 @@ export default function AdminParticipationPage() {
             {error ? "Participation data is unavailable."
               : cycles.length === 0 ? "No evaluation cycles have been created."
                 : !cycleId ? "Select an evaluation cycle to view participation."
-                  : "This cycle has no participation records."}
+                  : "No offices have received an evaluation in this cycle."}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -188,14 +197,9 @@ export default function AdminParticipationPage() {
                   <tr key={item.id} className="transition hover:bg-slate-50/70">
                     <th scope="row" className="px-5 py-4 font-semibold text-slate-900 sm:px-6">
                       <span className="block">{item.target_name}</span>
-                      {item.target_office && (
+                      {item.evaluator_roles.length > 0 && (
                         <span className="mt-1 block text-xs font-normal text-slate-600">
-                          Target office: {item.target_office}
-                        </span>
-                      )}
-                      {item.evaluator_offices.length > 0 && (
-                        <span className="mt-1 block text-xs font-normal text-slate-600">
-                          Evaluator office(s): {item.evaluator_offices.join(", ")}
+                          Evaluator {item.evaluator_roles.length === 1 ? "role" : "roles"}: {item.evaluator_roles.map((role) => roleLabels[role] ?? role).join(", ")}
                         </span>
                       )}
                     </th>

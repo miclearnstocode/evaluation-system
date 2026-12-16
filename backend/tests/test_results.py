@@ -59,7 +59,7 @@ class ResultsConnection:
 
 
 class AdminResultsTests(unittest.TestCase):
-    def test_participation_report_includes_target_and_evaluator_offices(self):
+    def test_participation_report_includes_target_office_and_evaluator_roles(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
         targets = [
@@ -78,9 +78,9 @@ class AdminResultsTests(unittest.TestCase):
                 "submitted": 0,
             },
         ]
-        evaluator_offices = [
-            {"target_id": 9, "office_name": "Office One"},
-            {"target_id": 9, "office_name": "Office Two"},
+        evaluator_roles = [
+            {"target_id": 9, "position_role": "director"},
+            {"target_id": 9, "position_role": "student_leader"},
         ]
 
         @contextmanager
@@ -94,7 +94,7 @@ class AdminResultsTests(unittest.TestCase):
             return_value={"id": 3, "name": "Cycle", "status": "open"},
         ), patch(
             "backend.routes.admin.fetch_all",
-            side_effect=[targets, evaluator_offices, [{"id": 2}, {"id": 3}]],
+            side_effect=[targets, evaluator_roles, [{"id": 2}, {"id": 3}]],
         ) as fetch_all:
             client = app.test_client()
             with client.session_transaction() as session:
@@ -104,15 +104,15 @@ class AdminResultsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         items = response.get_json()["items"]
         self.assertEqual(items[0]["target_office"], "Office Alpha")
-        self.assertEqual(items[0]["evaluator_offices"], ["Office One", "Office Two"])
-        self.assertEqual(items[1]["evaluator_offices"], [])
+        self.assertEqual(items[0]["evaluator_roles"], ["director", "student_leader"])
+        self.assertEqual(items[1]["evaluator_roles"], [])
         self.assertEqual(items[0]["eligible"], 2)
-        office_query = fetch_all.call_args_list[1].args[1]
-        self.assertIn("FROM participation p", office_query)
-        self.assertIn("JOIN user_office_assignments ua ON ua.user_id = p.user_id", office_query)
-        self.assertNotIn("p.user_id,", office_query)
+        role_query = fetch_all.call_args_list[1].args[1]
+        self.assertIn("FROM participation p", role_query)
+        self.assertIn("JOIN users u ON u.id = p.user_id", role_query)
+        self.assertNotIn("p.user_id,", role_query)
 
-    def test_evaluator_response_access_changes_are_audited(self):
+    def test_evaluator_account_access_audit_omits_subject_id(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
 
@@ -137,18 +137,15 @@ class AdminResultsTests(unittest.TestCase):
             for query, parameters in connection.db_cursor.executed
             if "INSERT INTO admin_audit_log" in query
         )
-        self.assertEqual(audit_entry[:4], (1, "disable", "evaluator_response_access", "7"))
+        self.assertEqual(audit_entry[:4], (1, "disable", "evaluator_account_access", None))
 
-    def test_audit_log_hides_record_ids_and_returns_evaluator_name(self):
+    def test_audit_log_omits_subject_identity(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
         rows = [{
             "id": 12,
             "admin_email": "admin@capsu.edu.ph",
             "action": "disable",
-            "event_type": "score",
-            "evaluator_name": "Ada Evaluator",
-            "evaluator_context": "Cycle One / Office Alpha",
             "created_at": datetime(2026, 12, 7, 9, 0),
         }]
 
@@ -167,11 +164,9 @@ class AdminResultsTests(unittest.TestCase):
             response = client.get("/api/admin/audit-log")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["items"][0]["evaluator_name"], "Ada Evaluator")
-        self.assertEqual(response.get_json()["items"][0]["evaluator_context"], "Cycle One / Office Alpha")
         self.assertNotIn("entity_id", response.get_json()["items"][0])
         query = fetch_all.call_args.args[1]
-        self.assertIn("LEFT JOIN users subject", query)
+        self.assertNotIn("JOIN users subject", query)
         select_list = query.split("FROM admin_audit_log", 1)[0]
         self.assertNotIn("l.entity_id", select_list)
 
@@ -782,7 +777,18 @@ class AdminResultsTests(unittest.TestCase):
             client = app.test_client()
             with client.session_transaction() as session:
                 session["user_id"] = 1
-            response = client.post("/api/admin/submissions/review", json={"response_id": token})
+            denied = client.post("/api/admin/submissions/review", json={"response_id": token})
+            self.assertEqual(denied.status_code, 400)
+            response = client.post("/api/admin/submissions/review", json={"response_id": token, "purpose": "abuse"})
+            moderated = client.post("/api/admin/submissions/review", json={
+                "response_id": token, "purpose": "abuse", "action": "hide_comments",
+            })
+
+        self.assertEqual(moderated.status_code, 200)
+        self.assertIn(
+            ("UPDATE comments SET status = 'hidden' WHERE submission_token = %s", ("a" * 64,)),
+            connection.db_cursor.executed,
+        )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["comments"][0]["comment_text"], "[email redacted]")
@@ -860,7 +866,7 @@ class AdminResultsTests(unittest.TestCase):
             with client.session_transaction() as session:
                 session["user_id"] = 1
             response = client.post(
-                "/api/admin/comments/12/moderate",
+                "/api/admin/comments/123e4567-e89b-42d3-a456-426614174000/moderate",
                 json={"status": "approved"},
             )
 

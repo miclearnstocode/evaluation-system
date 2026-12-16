@@ -484,7 +484,7 @@ def create_user():
             (first_name, last_name, email.strip().lower(), generate_password_hash(password)),
         )
         user_id = cursor.lastrowid
-        _audit(cursor, request_user(), "create", "user", user_id)
+        _audit(cursor, request_user(), "create", "user")
         conn.commit()
         cursor.close()
     return jsonify(id=user_id), 201
@@ -517,8 +517,7 @@ def update_user(user_id: int):
                 cursor,
                 actor,
                 "enable" if active else "disable",
-                "evaluator_response_access",
-                user_id,
+                "evaluator_account_access",
             )
         conn.commit()
         cursor.close()
@@ -547,7 +546,7 @@ def delete_user(user_id: int):
                 raise ApiError("Only evaluator accounts can be deleted.", 409)
 
             cursor.execute("DELETE FROM users WHERE id = %s", (user_id,))
-            _audit(cursor, actor, "delete", "user", user_id)
+            _audit(cursor, actor, "delete", "user")
             conn.commit()
         except Exception:
             conn.rollback()
@@ -960,24 +959,23 @@ def participation_report():
             "WHERE ct.cycle_id = %s ORDER BY target_name",
             (cycle_id,),
         )
-        evaluator_offices = fetch_all(
+        evaluator_roles = fetch_all(
             cursor,
-            "SELECT DISTINCT p.target_id, assigned_target.name AS office_name "
+            "SELECT DISTINCT p.target_id, u.position_role "
             "FROM participation p "
-            "JOIN user_office_assignments ua ON ua.user_id = p.user_id "
-            "JOIN target_catalog assigned_target ON assigned_target.id = ua.target_id "
-            "WHERE p.cycle_id = %s ORDER BY p.target_id, assigned_target.name",
+            "JOIN users u ON u.id = p.user_id "
+            "WHERE p.cycle_id = %s AND u.position_role IS NOT NULL ORDER BY p.target_id, u.position_role",
             (cycle_id,),
         )
-        offices_by_target: dict[int, set[str]] = {}
-        for assignment in evaluator_offices:
-            offices_by_target.setdefault(assignment["target_id"], set()).add(assignment["office_name"])
+        roles_by_target: dict[int, set[str]] = {}
+        for row in evaluator_roles:
+            roles_by_target.setdefault(row["target_id"], set()).add(row["position_role"])
         evaluators = fetch_all(
             cursor,
             "SELECT id FROM users WHERE role = 'evaluator' AND active = 1",
         )
         for target in targets:
-            target["evaluator_offices"] = sorted(offices_by_target.get(target["id"], set()))
+            target["evaluator_roles"] = sorted(roles_by_target.get(target["id"], set()))
             target["eligible"] = len(evaluators)
             target["percent"] = round(target["submitted"] * 100 / target["eligible"]) if target["eligible"] else 0
         conn.commit()
@@ -1132,8 +1130,12 @@ def super_admin_office_comments():
 @bp.post("/api/admin/submissions/review")
 @require_role("super_admin")
 def review_submission():
+    payload = _json_body()
+    action = payload.get("action", "review")
+    if payload.get("purpose") != "abuse" or action not in ("review", "hide_comments"):
+        raise ApiError("An abuse moderation purpose and a valid action are required.")
     try:
-        response_id = str(uuid.UUID(_json_body().get("response_id", "")))
+        response_id = str(uuid.UUID(payload.get("response_id", "")))
     except (AttributeError, TypeError, ValueError):
         raise ApiError("Submission not found.", 404) from None
 
@@ -1146,6 +1148,15 @@ def review_submission():
         )
         if not submission:
             raise ApiError("Submission not found.", 404)
+        if action == "hide_comments":
+            cursor.execute(
+                "UPDATE comments SET status = 'hidden' WHERE submission_token = %s",
+                (submission["score_link_token"],),
+            )
+            _audit(cursor, request_user(), "hide_comments", "submission_abuse")
+            conn.commit()
+            cursor.close()
+            return jsonify(status="hidden")
         cycle_id, target_id = submission["cycle_id"], submission["target_id"]
         report = compute_target_results(cursor, cycle_id, target_id, submission_link=submission["score_link_token"])
         if report["status"] == "released" and not report["individual_responses"] and not report["comments"]:
@@ -1158,7 +1169,7 @@ def review_submission():
             }
             for row in _result_comments(report)
         ]
-        _audit(cursor, request_user(), "view", "submission_review", f"{cycle_id}:{target_id}")
+        _audit(cursor, request_user(), "review", "submission_abuse")
         conn.commit()
         cursor.close()
     return jsonify(answers=answers, comments=comments, status=report["status"])
@@ -1264,9 +1275,10 @@ def list_comments():
     return jsonify(items=_result_comments(report, status=status, include_hidden=True), status=report["status"])
 
 
-@bp.post("/api/admin/comments/<int:comment_id>/moderate")
+@bp.post("/api/admin/comments/<uuid:comment_id>/moderate")
 @require_role("admin")
-def moderate_comment(comment_id: int):
+def moderate_comment(comment_id: uuid.UUID):
+    comment_id = str(comment_id)
     payload = _json_body()
     status = payload.get("status")
     if status not in {"approved", "hidden"}:
@@ -1304,21 +1316,8 @@ def audit_log():
         cursor = conn.cursor(dictionary=True)
         rows = fetch_all(
             cursor,
-            "SELECT l.id, u.email AS admin_email, l.action, "
-            "CASE WHEN l.entity IN ('evaluator_response_access', 'evaluator_response') "
-            "THEN CONCAT_WS(' ', subject.first_name, subject.last_name) ELSE NULL END AS evaluator_name, "
-            "CASE WHEN l.entity = 'evaluator_response' "
-            "THEN CONCAT_WS(' / ', cycle.title, target.name) ELSE NULL END AS evaluator_context, "
-            "CASE WHEN l.entity = 'evaluator_response' THEN 'score' "
-            "WHEN l.entity = 'evaluator_response_access' THEN 'access' ELSE NULL END AS event_type, "
-            "l.created_at "
+            "SELECT l.id, u.email AS admin_email, l.action, l.created_at "
             "FROM admin_audit_log l JOIN users u ON u.id = l.admin_id "
-            "LEFT JOIN users subject ON l.entity IN ('evaluator_response_access', 'evaluator_response') "
-            "AND subject.id = CAST(SUBSTRING_INDEX(l.entity_id, ':', 1) AS UNSIGNED) "
-            "LEFT JOIN eval_cycles cycle ON l.entity = 'evaluator_response' "
-            "AND cycle.id = CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(l.entity_id, ':', 2), ':', -1) AS UNSIGNED) "
-            "LEFT JOIN target_catalog target ON l.entity = 'evaluator_response' "
-            "AND target.id = CAST(SUBSTRING_INDEX(l.entity_id, ':', -1) AS UNSIGNED) "
             "ORDER BY l.created_at DESC, l.id DESC LIMIT 500",
         )
         cursor.close()
