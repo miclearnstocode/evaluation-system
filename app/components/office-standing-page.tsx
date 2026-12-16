@@ -28,6 +28,15 @@ type StandingResponse = {
   items: OfficeStanding[];
 };
 
+function isStandingResponse(value: unknown): value is StandingResponse {
+  return (
+    typeof value === "object" && value !== null &&
+    "role" in value && (value.role === "admin" || value.role === "super_admin") &&
+    "cycles" in value && Array.isArray(value.cycles) &&
+    "items" in value && Array.isArray(value.items)
+  );
+}
+
 function scoreLabel(score: number | null | undefined) {
   return score === null || score === undefined ? "—" : score.toFixed(2);
 }
@@ -49,9 +58,12 @@ export default function OfficeStandingPage({
 
   useEffect(() => {
     let active = true;
-    apiFetch<StandingResponse>("/api/admin/standing")
+    apiFetch<unknown>("/api/admin/standing")
       .then((data) => {
         if (!active) return;
+        if (!isStandingResponse(data)) {
+          throw new Error("The office standing response was incomplete. Refresh and try again.");
+        }
         if (data.role !== expectedRole) {
           setError("This page is not available for your account role.");
           return;
@@ -85,10 +97,13 @@ export default function OfficeStandingPage({
       if (requestPending) return;
       requestPending = true;
       try {
-        const data = await apiFetch<StandingResponse>(
+        const data = await apiFetch<unknown>(
           `/api/admin/standing?cycle_id=${encodeURIComponent(cycleId)}`,
         );
         if (!active) return;
+        if (!isStandingResponse(data)) {
+          throw new Error("The office standing response was incomplete. Refresh and try again.");
+        }
         if (data.role !== expectedRole) {
           setRole(null);
           setItems([]);

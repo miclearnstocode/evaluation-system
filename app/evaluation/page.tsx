@@ -35,6 +35,84 @@ const targetGroupLabels: Record<TargetType, string> = {
   office: "Head of Offices",
 };
 
+function isEvaluationTarget(value: unknown): value is EvaluationTarget {
+  if (typeof value !== "object" || value === null) return false;
+  return (
+    "target_id" in value && typeof value.target_id === "number" &&
+    "target_type" in value && typeof value.target_type === "string" && value.target_type in targetGroupLabels &&
+    "target_name" in value && typeof value.target_name === "string" &&
+    "campus_name" in value && (typeof value.campus_name === "string" || value.campus_name === null) &&
+    "is_central" in value && (typeof value.is_central === "boolean" || typeof value.is_central === "number") &&
+    (!("office_head_name" in value) || typeof value.office_head_name === "string" || value.office_head_name === null)
+  );
+}
+
+function isEvaluation(value: unknown): value is Evaluation {
+  return (
+    isEvaluationTarget(value) &&
+    "cycle_id" in value && (typeof value.cycle_id === "number" || value.cycle_id === null) &&
+    "submitted" in value && typeof value.submitted === "boolean"
+  );
+}
+
+function normalizeEvaluationTargets(value: unknown) {
+  if (typeof value !== "object" || value === null) {
+    throw new Error("The evaluation targets response was invalid. Refresh and try again.");
+  }
+
+  const response = value as Record<string, unknown>;
+  const evaluatorId = typeof response.evaluator_id === "number" && Number.isInteger(response.evaluator_id)
+    ? response.evaluator_id
+    : null;
+
+  if (
+    Array.isArray(response.cycles) &&
+    response.cycles.every((cycle) =>
+      typeof cycle === "object" && cycle !== null &&
+      "cycle_id" in cycle && typeof cycle.cycle_id === "number"
+    ) &&
+    Array.isArray(response.targets) &&
+    response.targets.every(isEvaluationTarget) &&
+    Array.isArray(response.submitted) &&
+    response.submitted.every((item) =>
+      typeof item === "object" && item !== null &&
+      "cycle_id" in item && typeof item.cycle_id === "number" &&
+      "target_id" in item && typeof item.target_id === "number"
+    )
+  ) {
+    return {
+      evaluatorId,
+      cycles: response.cycles as { cycle_id: number }[],
+      targets: response.targets,
+      submitted: response.submitted as { cycle_id: number; target_id: number }[],
+    };
+  }
+
+  if (Array.isArray(response.items) && response.items.every(isEvaluation)) {
+    const items = response.items;
+    return {
+      evaluatorId,
+      cycles: [...new Set(items.flatMap((item) => item.cycle_id === null ? [] : [item.cycle_id]))]
+        .map((cycle_id) => ({ cycle_id })),
+      targets: [...new Map(items.map((item) => [item.target_id, {
+        target_id: item.target_id,
+        target_type: item.target_type,
+        target_name: item.target_name,
+        office_head_name: item.office_head_name,
+        campus_name: item.campus_name,
+        is_central: item.is_central,
+      }])).values()],
+      submitted: items.flatMap((item) =>
+        item.cycle_id !== null && item.submitted
+          ? [{ cycle_id: item.cycle_id, target_id: item.target_id }]
+          : [],
+      ),
+    };
+  }
+
+  throw new Error("The evaluation targets response was incomplete. Refresh and try again.");
+}
+
 const statusStyles = {
   Completed: "bg-slate-100 text-slate-700 ring-slate-300",
   "No open cycle": "bg-slate-100 text-slate-700 ring-slate-300",
@@ -103,14 +181,10 @@ export default function MyEvaluationsPage() {
   useEffect(() => {
     let active = true;
     let refreshDrafts: (() => void) | undefined;
-    apiFetch<{
-      evaluator_id: number;
-      cycles: { cycle_id: number }[];
-      targets: EvaluationTarget[];
-      submitted: { cycle_id: number; target_id: number }[];
-    }>("/api/evaluator/targets")
-      .then((data) => {
+    apiFetch<unknown>("/api/evaluator/targets")
+      .then(async (response) => {
         if (!active) return;
+        const data = normalizeEvaluationTargets(response);
         const submitted = new Set(
           data.submitted.map(({ cycle_id, target_id }) => `${cycle_id}:${target_id}`),
         );
@@ -124,7 +198,10 @@ export default function MyEvaluationsPage() {
             )
           : data.targets.map((target) => ({ ...target, cycle_id: null, submitted: false }));
         setEvaluations(evaluations);
-        if (!Number.isInteger(data.evaluator_id)) return;
+        const evaluatorId = data.evaluatorId ?? (
+          await apiFetch<{ id: number }>("/api/auth/me").then((account) => account.id).catch(() => null)
+        );
+        if (!active || typeof evaluatorId !== "number" || !Number.isInteger(evaluatorId)) return;
 
         refreshDrafts = () => {
           const saved = new Set<string>();
@@ -132,7 +209,7 @@ export default function MyEvaluationsPage() {
             if (evaluation.submitted || evaluation.cycle_id === null) continue;
             try {
               const raw = window.localStorage.getItem(
-                evaluationDraftKey(data.evaluator_id, evaluation.cycle_id, evaluation.target_id),
+                evaluationDraftKey(evaluatorId, evaluation.cycle_id, evaluation.target_id),
               );
               if (!raw) continue;
               const draft = JSON.parse(raw);
