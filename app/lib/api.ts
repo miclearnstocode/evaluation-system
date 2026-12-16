@@ -75,13 +75,16 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const readOnly = method === "GET" || method === "HEAD";
   const canRetry = readOnly && typeof window !== "undefined";
   const progress = typeof window === "undefined" ? undefined : trackRequest();
-  let retryDelay = 1000;
+  const budget = canRetry ? AbortSignal.timeout(20000) : undefined;
+  const signal = budget && init.signal ? AbortSignal.any([init.signal, budget]) : budget ?? init.signal;
+  let retries = 0;
 
   try {
     while (true) {
       try {
         const response = await fetch(apiUrl(path), {
           ...init,
+          signal,
             cache: init.cache ?? (
             method === "GET" && path.split("?")[0] === "/api/announcements"
               ? "default"
@@ -95,7 +98,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
         });
 
         const body: unknown = await response.json().catch((error: unknown) => {
-          if (init.signal?.aborted || (response.ok && error instanceof TypeError)) throw error;
+          if (signal?.aborted || (response.ok && error instanceof TypeError)) throw error;
           return {};
         });
         if (!response.ok) {
@@ -107,7 +110,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
         }
         return body as T;
       } catch (error) {
-        if (init.signal?.aborted) throw error;
+        if (signal?.aborted) throw error;
         const transportError = error instanceof TypeError;
         const retryableServerError =
           error instanceof ApiRequestError && [502, 503, 504].includes(error.status);
@@ -118,10 +121,16 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
             : "The connection was interrupted before we could confirm the result. Check whether your change was saved before trying again.");
         }
         progress?.markSlow();
-        await waitForRetry(retryDelay, init.signal);
-        retryDelay = Math.min(retryDelay * 2, 10000);
+        if (retries === 3) throw new Error("The request could not be loaded. Check your connection and try again.");
+        await waitForRetry(1000 * 2 ** retries, signal);
+        retries++;
       }
     }
+  } catch (error) {
+    if (budget?.aborted && !init.signal?.aborted) {
+      throw new Error("The request took too long. Check your connection and try again.");
+    }
+    throw error;
   } finally {
     progress?.finish();
   }

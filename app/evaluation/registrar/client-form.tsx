@@ -228,6 +228,7 @@ export default function EvaluationForm({
   const [error, setError] = useState(
     cycleId && targetId ? "" : "Choose an evaluation from My Evaluations first.",
   );
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(Boolean(cycleId && targetId));
   const [submitting, setSubmitting] = useState(false);
   const [invalidQuestionId, setInvalidQuestionId] = useState<number>();
@@ -322,7 +323,7 @@ export default function EvaluationForm({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [cycleId, targetId]);
+  }, [cycleId, targetId, loadAttempt]);
 
   function saveDraft(changes: Partial<EvaluationDraft>) {
     if (!draftKey) return;
@@ -793,6 +794,10 @@ export default function EvaluationForm({
               </svg>
               <p>{error}</p>
             </div>
+            <div className="mt-3"><button type="button" className="text-sm font-semibold text-capsu-blue underline"
+                onClick={() => { setError(""); setLoading(true); setLoadAttempt((attempt) => attempt + 1); }}>
+                Try again
+              </button></div>
             <Link
               href="/evaluation"
               className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:text-teal-800"

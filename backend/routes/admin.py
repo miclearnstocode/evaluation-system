@@ -1,6 +1,7 @@
 from __future__ import annotations
 import re
-from flask import Blueprint
+from time import perf_counter
+from flask import Blueprint, current_app
 
 if __package__ and "." in __package__:
     from ..core import *
@@ -1354,6 +1355,7 @@ def audit_log():
 @require_role("super_admin")
 def cycle_results_summary():
     cycle_id = _positive_id(request.args.get("cycle_id"), "cycle_id")
+    started = perf_counter()
     with connection() as conn:
         cursor = conn.cursor(dictionary=True)
         cycle = load_result_cycle(cursor, cycle_id)
@@ -1366,6 +1368,7 @@ def cycle_results_summary():
             "WHERE ct.cycle_id = %s ORDER BY tc.name, tc.id",
             (cycle_id,),
         )
+        setup_done = perf_counter()
         offices = []
         comment_count = 0
         valid_count = 0
@@ -1383,10 +1386,19 @@ def cycle_results_summary():
                     for row in report["individual_responses"]
                 ],
             })
+        scoring_done = perf_counter()
         _audit(cursor, request_user(), "view", "results_summary", str(cycle_id))
         conn.commit()
         cursor.close()
-    return jsonify(
+    response = jsonify(
         cycle=cycle["name"], offices=offices, evaluator_count=None,
         valid_count=valid_count, comment_count=comment_count,
     )
+    setup_ms = (setup_done - started) * 1000
+    scoring_ms = (scoring_done - setup_done) * 1000
+    response.headers["Server-Timing"] = f"summary_setup;dur={setup_ms:.1f}, target_results;dur={scoring_ms:.1f}"
+    current_app.logger.info(
+        "Results summary cycle=%s targets=%s setup_ms=%.1f target_results_ms=%.1f",
+        cycle_id, len(targets), setup_ms, scoring_ms,
+    )
+    return response

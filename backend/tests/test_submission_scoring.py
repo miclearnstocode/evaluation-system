@@ -268,22 +268,27 @@ class EvaluationTargetAccessTests(unittest.TestCase):
             {"cycle_id": 3, "cycle_name": "First", "opens_at": None, "closes_at": None, "survey_id": 1},
             {"cycle_id": 4, "cycle_name": "Second", "opens_at": None, "closes_at": None, "survey_id": 1},
         ]
-        submitted_rows = [{"cycle_id": 3, "target_id": 9}]
-        second_target = {**self.target, "target_id": 10, "target_name": "Office Beta"}
+        submitted_rows = [
+            {"cycle_id": 3, "target_id": 9},
+            {"cycle_id": 4, "target_id": 65},
+            {"cycle_id": 4, "target_id": 999},
+        ]
+        targets = [{**self.target, "target_id": target_id} for target_id in range(9, 66)]
         with patch("backend.core._current_user", return_value=self.user), patch(
             "backend.routes.evaluator.connection", self.fake_connection
         ), patch("backend.routes.evaluator.fetch_all", side_effect=[cycles, submitted_rows]) as fetch_all, patch(
-            "backend.routes.evaluator._eligible_targets", return_value=[self.target, second_target]
+            "backend.routes.evaluator._eligible_targets", return_value=targets
         ), patch("backend.routes.evaluator._cycle_is_open", return_value=True):
             response = self.authenticated_client().get("/api/evaluator/targets")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["cycles"], [{"cycle_id": 3}, {"cycle_id": 4}])
-        self.assertEqual([item["target_id"] for item in response.get_json()["targets"]], [9, 10])
-        self.assertEqual(response.get_json()["submitted"], [{"cycle_id": 3, "target_id": 9}])
+        self.assertEqual([item["target_id"] for item in response.get_json()["targets"]], list(range(9, 66)))
+        self.assertEqual(response.get_json()["submitted"], submitted_rows[:2])
         self.assertEqual(fetch_all.call_count, 2)
         submitted_query = fetch_all.call_args_list[1].args[1]
         self.assertIn("FROM participation", submitted_query)
+        self.assertEqual(fetch_all.call_args_list[1].args[2], (self.user["id"], 3, 4))
 
     def test_form_and_submission_reject_targets_missing_from_matrix(self):
         cycle = {"id": 3, "survey_id": 4, "status": "open"}

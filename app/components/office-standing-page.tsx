@@ -92,6 +92,7 @@ export default function OfficeStandingPage({
     initialCycleHandled.current = true;
 
     let active = true;
+    const controller = new AbortController();
     let requestPending = false;
     const loadStanding = async () => {
       if (requestPending) return;
@@ -99,6 +100,7 @@ export default function OfficeStandingPage({
       try {
         const data = await apiFetch<unknown>(
           `/api/admin/standing?cycle_id=${encodeURIComponent(cycleId)}`,
+          { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) },
         );
         if (!active) return;
         if (!isStandingResponse(data)) {
@@ -128,10 +130,11 @@ export default function OfficeStandingPage({
     };
     if (!isInitialCycle) void loadStanding();
     const stopRefreshing = selectedCycle?.status === "open"
-      ? refreshWhileVisible(loadStanding, 30000)
+      ? refreshWhileVisible(loadStanding, 60000)
       : undefined;
     return () => {
       active = false;
+      controller.abort();
       stopRefreshing?.();
     };
   }, [cycleId, expectedRole, selectedCycle?.status]);

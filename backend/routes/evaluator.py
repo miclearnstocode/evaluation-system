@@ -112,6 +112,7 @@ def evaluator_targets():
         submitted = set()
         if open_cycles and targets:
             cycle_ids = [cycle["cycle_id"] for cycle in open_cycles]
+            target_ids = {target["target_id"] for target in targets}
             placeholders = ", ".join(["%s"] * len(cycle_ids))
             submitted = {
                 (row["cycle_id"], row["target_id"])
@@ -121,6 +122,7 @@ def evaluator_targets():
                     f"WHERE user_id = %s AND cycle_id IN ({placeholders})",
                     (user["id"], *cycle_ids),
                 )
+                if row["target_id"] in target_ids
             }
         evaluation_targets = [
             {

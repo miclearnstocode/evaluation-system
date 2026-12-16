@@ -115,6 +115,7 @@ export default function SuperAdminResultsPage() {
   useEffect(() => {
     if (view !== "office" || !cycleId || !targetId) return;
     let active = true;
+    const controller = new AbortController();
     let requestPending = false;
     const loadResults = async (initialLoad = false) => {
       if (requestPending) return;
@@ -122,6 +123,7 @@ export default function SuperAdminResultsPage() {
       try {
         const data = await apiFetch<Results>(
           `/api/admin/results?cycle_id=${encodeURIComponent(cycleId)}&target_id=${encodeURIComponent(targetId)}`,
+          { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) },
         );
         if (active) {
           setResults(data);
@@ -138,10 +140,11 @@ export default function SuperAdminResultsPage() {
     };
     void loadResults(true);
     const stopRefreshing = selectedCycle?.status === "open"
-      ? refreshWhileVisible(() => loadResults(), 30000)
+      ? refreshWhileVisible(() => loadResults(), 60000)
       : undefined;
     return () => {
       active = false;
+      controller.abort();
       stopRefreshing?.();
     };
   }, [cycleId, targetId, selectedCycle?.status, view]);

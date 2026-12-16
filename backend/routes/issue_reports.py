@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import closing, contextmanager
+from datetime import date, datetime, time, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -32,6 +33,7 @@ def _report_db():
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_issue_reports_reporter ON issue_reports (reporter_id, id)"
         )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_issue_reports_created ON issue_reports (created_at)")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS issue_report_images ("
             "report_id INTEGER PRIMARY KEY REFERENCES issue_reports(id) ON DELETE CASCADE, "
@@ -99,15 +101,55 @@ def submit_report():
     return jsonify(id=report_id), 201
 
 
+def _report_date_boundary(value: str, days: int = 0) -> str:
+    day = date.fromisoformat(value)
+    if day.isoformat() != value:
+        raise ValueError
+    manila = timezone(timedelta(hours=8))
+    local = datetime.combine(day + timedelta(days=days), time.min, tzinfo=manila)
+    return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 @bp.get("/api/admin/issue-reports")
 @require_role("admin")
 def admin_reports():
+    try:
+        page = int(request.args.get("page", "1"))
+        per_page = int(request.args.get("per_page", "5"))
+    except ValueError:
+        raise ApiError("Enter a valid page and page size.") from None
+    if page < 1 or per_page not in {5, 10, 25}:
+        raise ApiError("Choose a positive page and a page size of 5, 10, or 25.")
+
+    from_date = request.args.get("from", "")
+    to_date = request.args.get("to", "")
+    conditions = []
+    params = []
+    try:
+        if from_date:
+            conditions.append("created_at >= ?")
+            params.append(_report_date_boundary(from_date))
+        if to_date:
+            conditions.append("created_at < ?")
+            params.append(_report_date_boundary(to_date, days=1))
+    except (ValueError, OverflowError):
+        raise ApiError("Enter valid dates for the report filter.") from None
+    if from_date and to_date and from_date > to_date:
+        raise ApiError("Choose an end date on or after the start date.")
+
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
     with _report_db() as conn:
+        conn.execute("BEGIN")
+        total = conn.execute(f"SELECT COUNT(*) FROM issue_reports{where}", params).fetchone()[0]
+        page_count = max(1, (total + per_page - 1) // per_page)
+        page = min(page, page_count)
         rows = conn.execute(
             f"SELECT {FIELDS}, reporter_email, EXISTS (SELECT 1 FROM issue_report_images "
-            "WHERE report_id = issue_reports.id) AS has_image FROM issue_reports ORDER BY id DESC"
+            f"WHERE report_id = issue_reports.id) AS has_image FROM issue_reports{where} "
+            "ORDER BY id DESC LIMIT ? OFFSET ?",
+            (*params, per_page, (page - 1) * per_page),
         ).fetchall()
-    return jsonify(items=[dict(row) for row in rows])
+    return jsonify(items=[dict(row) for row in rows], total=total, page=page, page_count=page_count)
 
 
 @bp.get("/api/admin/issue-reports/<int:report_id>/image")

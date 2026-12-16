@@ -12,6 +12,7 @@ const dates = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "U
 export default function AnnouncementsPage() {
   const [posts, setPosts] = useState<Announcement[] | null>(null);
   const [error, setError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [category, setCategory] = useState("all");
   const [selected, setSelected] = useState<Announcement | null>(null);
   const details = useRef<HTMLDialogElement>(null);
@@ -32,7 +33,7 @@ export default function AnnouncementsPage() {
         if (!controller.signal.aborted) setError("Announcements couldn’t be loaded. Please try again.");
       });
     return () => controller.abort();
-  }, []);
+  }, [loadAttempt]);
 
   const visiblePosts = posts?.filter(post => category === "all" || post.category === category);
 
@@ -47,7 +48,10 @@ export default function AnnouncementsPage() {
           <p className="mt-2 text-sm leading-6 text-teal-50 sm:text-base">News, system notices, and feature updates.</p>
         </section>
 
-        {error ? <p role="alert" className="rounded-xl border border-red-200 bg-white p-4 text-red-800">{error}</p>
+        {error ? <div className="space-y-2 rounded-xl border border-red-200 bg-white p-4 text-red-800"><p role="alert">{error}</p><button type="button" className="text-sm font-semibold text-capsu-blue underline"
+                onClick={() => { setError(""); setLoadAttempt((attempt) => attempt + 1); }}>
+                Try again
+              </button></div>
           : posts === null ? <p role="status" className="text-sm text-slate-600">Loading announcements…</p>
             : <>
               {posts.length > 0 && (

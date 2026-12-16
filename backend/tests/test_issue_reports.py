@@ -5,6 +5,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from backend.app import create_app
+from backend.routes.issue_reports import _report_db
 
 
 class IssueReportTests(TestCase):
@@ -53,3 +54,29 @@ class IssueReportTests(TestCase):
                 self.assertEqual(response.data, image)
                 self.assertEqual(response.mimetype, "image/png")
             mysql.assert_not_called()
+
+
+    def test_admin_inbox_filters_by_manila_day_and_returns_one_page(self):
+        with TemporaryDirectory() as directory:
+            app = create_app({
+                "TESTING": True, "SECRET_KEY": "test",
+                "ISSUE_REPORT_DB": str(Path(directory) / "issue-reports.sqlite3"),
+            })
+            dates = ["2026-12-15T15:59:59Z"] + ["2026-12-15T16:00:00Z"] * 6 + ["2026-12-16T16:00:00Z"]
+            with app.app_context(), _report_db() as conn:
+                conn.executemany(
+                    "INSERT INTO issue_reports (reporter_id, reporter_email, title, description, category, created_at) "
+                    "VALUES (7, 'first@example.test', 'Report', 'Details', 'bug', ?)",
+                    [(timestamp,) for timestamp in dates],
+                )
+            with patch("backend.core._current_user", return_value={"id": 1, "role": "admin"}):
+                client = app.test_client()
+                url = "/api/admin/issue-reports?from=2026-12-16&to=2026-12-16&per_page=5"
+                first = client.get(url).get_json()
+                self.assertEqual((first["total"], first["page_count"], first["page"]), (6, 2, 1))
+                self.assertEqual([row["id"] for row in first["items"]], [7, 6, 5, 4, 3])
+                second = client.get(url + "&page=2").get_json()
+                self.assertEqual([row["id"] for row in second["items"]], [2])
+                self.assertEqual(client.get(url + "&page=50").get_json()["page"], 2)
+                self.assertEqual(client.get("/api/admin/issue-reports?per_page=26").status_code, 400)
+                self.assertEqual(client.get("/api/admin/issue-reports?from=2026-12-17&to=2026-12-16").status_code, 400)

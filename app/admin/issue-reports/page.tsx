@@ -4,43 +4,43 @@ import { useEffect, useState } from "react";
 import IssueReportList, { type IssueReport } from "../../components/issue-report-list";
 import { apiFetch } from "../../lib/api";
 
-const reportDate = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Asia/Manila",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+type ReportsPage = { items: IssueReport[]; total: number; page: number; page_count: number };
+type ReportLoad = { key: string; data: ReportsPage } | { key: string; error: string };
+
 const controlClass = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const buttonClass = controlClass + " hover:bg-slate-50 disabled:opacity-40";
 
 export default function AdminIssueReportsPage() {
-  const [reports, setReports] = useState<IssueReport[] | null>(null);
-  const [error, setError] = useState("");
+  const [load, setLoad] = useState<ReportLoad | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(5);
 
+  const invalidRange = Boolean(from && to && from > to);
+  const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  const query = params.toString();
+  const key = `${query}&attempt=${loadAttempt}`;
+  const current = load?.key === key ? load : null;
+  const reports = current && "data" in current ? current.data : null;
+  const error = current && "error" in current ? current.error : "";
+
   useEffect(() => {
+    if (invalidRange) return;
     const controller = new AbortController();
-    apiFetch<{ items: IssueReport[] }>("/api/admin/issue-reports", { signal: controller.signal })
-      .then(({ items }) => { if (!controller.signal.aborted) setReports(items); })
+    apiFetch<ReportsPage>(`/api/admin/issue-reports?${query}`, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setLoad({ key, data }); })
       .catch((problem: unknown) => {
-        if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "Reports could not be loaded.");
+        if (!controller.signal.aborted) {
+          setLoad({ key, error: problem instanceof Error ? problem.message : "Reports could not be loaded." });
+        }
       });
     return () => controller.abort();
-  }, []);
-
-  const invalidRange = Boolean(from && to && from > to);
-  const filtered = (reports ?? []).filter((report) => {
-    if (invalidRange) return false;
-    if (!from && !to) return true;
-    const day = reportDate.format(new Date(report.created_at));
-    return (!from || day >= from) && (!to || day <= to);
-  });
-  const pageCount = Math.max(1, Math.ceil(filtered.length / perPage));
-  const offset = (page - 1) * perPage;
+  }, [invalidRange, key, query]);
 
   return (
     <section aria-labelledby="issue-reports-title" className="mx-auto max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -73,21 +73,28 @@ export default function AdminIssueReportsPage() {
 
       <div key={JSON.stringify([page, perPage, from, to])} role="region" aria-label="Report list" tabIndex={0}
         className="max-h-[clamp(12rem,55dvh,32rem)] overflow-y-auto p-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 sm:px-7">
-        {error ? <p role="alert" className="text-sm text-red-800">{error}</p>
-          : !reports ? <p role="status" className="text-sm text-slate-600">Loading issue reports…</p>
-            : invalidRange ? <p role="alert" className="text-sm text-red-800">Choose an end date on or after the start date.</p>
-              : filtered.length === 0 && (from || to) ? <p role="status" className="text-sm text-slate-600">No reports match these dates.</p>
-                : <IssueReportList reports={filtered.slice(offset, offset + perPage)} />}
+        {invalidRange ? <p role="alert" className="text-sm text-red-800">Choose an end date on or after the start date.</p>
+          : error ? (
+            <div className="space-y-2 text-sm text-red-800">
+              <p role="alert">{error}</p>
+              <button type="button" className="font-semibold text-capsu-blue underline"
+                onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+                Try again
+              </button>
+            </div>
+          ) : !reports ? <p role="status" className="text-sm text-slate-600">Loading issue reports…</p>
+            : reports.total === 0 && (from || to) ? <p role="status" className="text-sm text-slate-600">No reports match these dates.</p>
+              : <IssueReportList reports={reports.items} />}
       </div>
 
-      {filtered.length > 0 && (
+      {reports && reports.total > 0 && (
         <nav aria-label="Issue report pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-sm text-slate-700 sm:px-7">
-          <span aria-live="polite">Page {page} of {pageCount} · {filtered.length} {filtered.length === 1 ? "report" : "reports"}</span>
+          <span aria-live="polite">Page {reports.page} of {reports.page_count} · {reports.total} {reports.total === 1 ? "report" : "reports"}</span>
           <div className="flex gap-2">
-            <button type="button" className={buttonClass} disabled={page === 1}
-              onClick={() => setPage(page - 1)}>Previous</button>
-            <button type="button" className={buttonClass} disabled={page === pageCount}
-              onClick={() => setPage(page + 1)}>Next</button>
+            <button type="button" className={buttonClass} disabled={reports.page === 1}
+              onClick={() => setPage(reports.page - 1)}>Previous</button>
+            <button type="button" className={buttonClass} disabled={reports.page === reports.page_count}
+              onClick={() => setPage(reports.page + 1)}>Next</button>
           </div>
         </nav>
       )}

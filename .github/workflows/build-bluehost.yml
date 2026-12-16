@@ -24,6 +24,7 @@ jobs:
       - name: Package exported site
         run: |
           test -f out/index.html
+          cp app/.htaccess out/.htaccess
           cd out
           zip -qr ../out.zip .
       - uses: actions/upload-artifact@v7

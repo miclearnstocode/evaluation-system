@@ -131,6 +131,7 @@ export default function MyEvaluationsPage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedEvaluationKey, setSelectedEvaluationKey] = useState("");
   const [error, setError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const comboboxRef = useRef<HTMLDivElement>(null);
@@ -180,8 +181,9 @@ export default function MyEvaluationsPage() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     let refreshDrafts: (() => void) | undefined;
-    apiFetch<unknown>("/api/evaluator/targets")
+    apiFetch<unknown>("/api/evaluator/targets", { signal: controller.signal })
       .then(async (response) => {
         if (!active) return;
         const data = normalizeEvaluationTargets(response);
@@ -199,7 +201,7 @@ export default function MyEvaluationsPage() {
           : data.targets.map((target) => ({ ...target, cycle_id: null, submitted: false }));
         setEvaluations(evaluations);
         const evaluatorId = data.evaluatorId ?? (
-          await apiFetch<{ id: number }>("/api/auth/me").then((account) => account.id).catch(() => null)
+          await apiFetch<{ id: number }>("/api/auth/me", { signal: controller.signal }).then((account) => account.id).catch(() => null)
         );
         if (!active || typeof evaluatorId !== "number" || !Number.isInteger(evaluatorId)) return;
 
@@ -234,12 +236,13 @@ export default function MyEvaluationsPage() {
       });
     return () => {
       active = false;
+      controller.abort();
       if (refreshDrafts) {
         window.removeEventListener("storage", refreshDrafts);
         window.removeEventListener("pageshow", refreshDrafts);
       }
     };
-  }, []);
+  }, [loadAttempt]);
 
   // Close the list when clicking outside the combobox.
   useEffect(() => {
@@ -397,7 +400,13 @@ export default function MyEvaluationsPage() {
               <line x1="12" y1="8" x2="12" y2="12" />
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
-            <p>{error}</p>
+            <div className="space-y-2">
+              <p>{error}</p>
+              <button type="button" className="text-sm font-semibold text-capsu-blue underline"
+                onClick={() => { setError(""); setLoading(true); setLoadAttempt((attempt) => attempt + 1); }}>
+                Try again
+              </button>
+            </div>
           </div>
         )}
 
