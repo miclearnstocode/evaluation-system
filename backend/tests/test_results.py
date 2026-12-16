@@ -59,6 +59,47 @@ class ResultsConnection:
 
 
 class AdminResultsTests(unittest.TestCase):
+    def test_public_announcement_list_uses_a_short_cache_policy(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = ResultsConnection()
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.routes.announcements.connection", fake_connection), patch(
+            "backend.routes.announcements.fetch_all", side_effect=[[], []]
+        ):
+            client = app.test_client()
+            public_response = client.get("/api/announcements")
+            private_response = client.get("/api/health")
+
+        self.assertEqual(
+            public_response.headers["Cache-Control"],
+            "public, max-age=60, stale-while-revalidate=300",
+        )
+        self.assertEqual(private_response.headers["Cache-Control"], "no-store")
+
+    def test_public_announcement_files_use_a_short_cache_policy(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = ResultsConnection()
+        file = {"filename": "qr.webp", "media_type": "image/webp", "kind": "qr", "content": b"image"}
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.routes.announcements.connection", fake_connection), patch(
+            "backend.routes.announcements.fetch_one", return_value=file
+        ):
+            response = app.test_client().get("/api/announcements/files/1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers["Cache-Control"],
+            "public, max-age=300, stale-while-revalidate=300",
+        )
+
     def test_participation_report_includes_target_office_and_evaluator_roles(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = ResultsConnection()
@@ -899,12 +940,43 @@ class AdminResultsTests(unittest.TestCase):
 
         self.assertFalse(before["released"])
         self.assertEqual(before["response_count"], 0)
+        self.assertEqual(before["individual_response_count"], 0)
+        self.assertNotIn("individual_responses", before)
         self.assertEqual(before["comments"], [])
         self.assertTrue(after["released"])
         self.assertEqual(after["weighted_mean"], 4.0)
+        self.assertEqual(after["individual_response_count"], 1)
+        self.assertNotIn("individual_responses", after)
         self.assertEqual(after["comments"], [
             {"question": "Additional comments", "body": "Please contact me at [email redacted]"},
         ])
+
+    def test_individual_result_answers_are_loaded_separately(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = ResultsConnection()
+        answers = [{"mean_score": 4.0, "answers": [{"question": "Service", "answer": 4, "score": 4.0}]}]
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
+            "backend.routes.admin.connection", fake_connection
+        ), patch("backend.routes.admin.load_result_cycle", return_value={"id": 3, "name": "Cycle"}), patch(
+            "backend.routes.admin._load_cycle_target", return_value={"target_name": "Office Alpha"}
+        ), patch(
+            "backend.routes.admin.compute_target_results",
+            return_value={"individual_responses": answers},
+        ), patch("backend.routes.admin._audit"):
+            client = app.test_client()
+            with client.session_transaction() as session:
+                session["user_id"] = 1
+            response = client.get(
+                "/api/admin/results/individual-responses?cycle_id=3&target_id=9"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"items": answers})
 
 
 if __name__ == "__main__":

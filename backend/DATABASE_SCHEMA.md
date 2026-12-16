@@ -43,9 +43,8 @@ erDiagram
     targets ||--o{ participation : target_id
     questions ||--o{ evaluator_answers : question_id
     questions ||--o{ comments : question_id
+    evaluator_response_scores ||--o{ comments : submission_token
     question_options |o--o{ evaluator_answers : selected_option_id
-    eval_cycles ||--o{ response_counts : cycle_id
-    targets ||--o{ response_counts : target_id
     eval_cycles ||--o{ evaluator_response_scores : cycle_id
     targets ||--o{ evaluator_response_scores : target_id
     users ||--o{ admin_audit_log : admin_id
@@ -92,7 +91,6 @@ the DDL enforces the type/reference match and each reference has a foreign key.
 | `participation` | Identity/participation ledger. One row per user, cycle, and target, with no stored response identifier or submission timestamp. |
 | `evaluator_answers` | Encrypted per-question answer values and optional scores, grouped by response ID. A random identifier groups rows for reporting. |
 | `comments` | Encrypted free-text body and a queryable moderation status, linked to a question and the random response grouping identifier. |
-| `response_counts` | Aggregate submission totals by cycle and target. |
 | `evaluator_response_scores` | Encrypted total, mean, and per-section scores grouped by response ID. The random grouping identifier joins scores to answers and comments. |
 | `admin_audit_log` | Administrative actions and timestamps, linked to the acting admin account. |
 

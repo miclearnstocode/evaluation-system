@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../lib/api";
+import { apiFetch, signInRequest } from "../lib/api";
 
 type GoogleConfig = { client_id: string; nonce: string };
 export type GoogleProfile = {
@@ -23,6 +23,16 @@ function googleIdentity() {
   return (window as Window & { google?: { accounts?: { id?: GoogleIdentity } } }).google?.accounts?.id;
 }
 
+function credentialEmail(credential: string): string | null {
+  try {
+    const encoded = credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const { email } = JSON.parse(atob(encoded));
+    return typeof email === "string" ? email : null;
+  } catch {
+    return null;
+  }
+}
+
 type GoogleResponse = { status: "authenticated" } | GoogleProfile;
 
 export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistration = false }: {
@@ -35,10 +45,12 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
   const [googleConfig, setGoogleConfig] = useState<GoogleConfig | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
   const [googleError, setGoogleError] = useState("");
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [slowSignIn, setSlowSignIn] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch<GoogleConfig | { client_id: null } | { profile: GoogleProfile }>(resumeRegistration ? "/api/auth/google/config?resume_registration=1" : "/api/auth/google/config", { signal: controller.signal })
+    apiFetch<GoogleConfig | { client_id: null } | { profile: GoogleProfile }>(resumeRegistration ? "/api/auth/google/config?resume_registration=1" : "/api/auth/google/config", { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
       .then(config => {
         if (controller.signal.aborted) return;
         if ("profile" in config) onProfile(config.profile);
@@ -47,45 +59,37 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
       })
       .catch(() => { if (!controller.signal.aborted) setGoogleError("Google sign-in is temporarily unavailable."); });
     return () => controller.abort();
-  }, [onProfile, resumeRegistration]);
+  }, [onProfile, resumeRegistration, retryAttempt]);
 
   useEffect(() => {
     if (!googleConfig) return;
-    let script: HTMLScriptElement | undefined;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let delay = 1000;
-
-    function load() {
-      if (googleIdentity()) {
-        setGoogleReady(true);
-        return;
-      }
-      const attempt = document.createElement("script");
-      attempt.src = "https://accounts.google.com/gsi/client?hl=en";
-      attempt.async = true;
-      const afterLoad = () => {
-        if (googleIdentity()) {
-          setGoogleReady(true);
-        } else {
-          attempt.remove();
-          retry = setTimeout(load, delay);
-          delay = Math.min(delay * 2, 10000);
-        }
-      };
-      attempt.onload = afterLoad;
-      attempt.onerror = afterLoad;
-      script = attempt;
-      document.head.appendChild(attempt);
+    if (googleIdentity()) {
+      setGoogleReady(true);
+      return;
     }
-
-    load();
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client?hl=en";
+    script.async = true;
+    const fail = () => {
+      clearTimeout(timeout);
+      script.onload = null;
+      script.onerror = null;
+      script.remove();
+      setGoogleError("Google sign-in could not load. Check your connection and try again.");
+    };
+    const timeout = setTimeout(fail, 15000);
+    script.onload = () => {
+      clearTimeout(timeout);
+      if (googleIdentity()) setGoogleReady(true);
+      else fail();
+    };
+    script.onerror = fail;
+    document.head.appendChild(script);
     return () => {
-      clearTimeout(retry);
-      if (script) {
-        script.onload = null;
-        script.onerror = null;
-        script.remove();
-      }
+      clearTimeout(timeout);
+      script.onload = null;
+      script.onerror = null;
+      script.remove();
     };
   }, [googleConfig]);
 
@@ -94,15 +98,18 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
     const button = googleButton.current;
     if (!googleReady || !googleConfig || !identity || !button) return;
     let active = true;
+    let signingIn = false;
     identity.initialize({
       ...googleConfig,
       callback: async ({ credential }) => {
+        if (!active || signingIn) return;
+        signingIn = true;
         setGoogleError("");
         try {
-          const result = await apiFetch<GoogleResponse>("/api/auth/google", {
-            method: "POST",
-            body: JSON.stringify({ credential }),
-          });
+          const result = await signInRequest<GoogleResponse>(
+            "/api/auth/google", { credential }, () => { if (active) setSlowSignIn(true); },
+            credentialEmail(credential), () => ({ status: "authenticated" }),
+          );
           if (!active) return;
           if (result.status === "authenticated") {
             const returnToReport = new URLSearchParams(window.location.search).get("next") === "report";
@@ -113,6 +120,9 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
           }
         } catch (requestError) {
           if (active) setGoogleError(requestError instanceof Error ? requestError.message : "Google sign-in failed.");
+        } finally {
+          signingIn = false;
+          if (active) setSlowSignIn(false);
         }
       },
     });
@@ -140,12 +150,26 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
     <div className="space-y-2">
       {googleConfig && (
         <>
-          {!googleReady && <p role="status" className="text-sm text-slate-600">Waiting for Google sign-in to load…</p>}
+          {!googleReady && !googleError && <p role="status" className="text-sm text-slate-600">Waiting for Google sign-in to load…</p>}
           <p className="text-sm font-semibold text-slate-900">Use your CAPSU Google account</p>
           <div ref={googleButton} className="w-full" />
         </>
       )}
-      {googleError && <p role="alert" className="text-sm text-red-700">{googleError}</p>}
+      {slowSignIn && <p role="status" className="text-sm text-slate-600">Still signing in…</p>}
+      {googleError && (
+        <>
+          <p role="alert" className="text-sm text-red-700">{googleError}</p>
+          <button type="button" className="text-sm font-semibold text-capsu-blue underline"
+            onClick={() => {
+              setGoogleError("");
+              setGoogleConfig(null);
+              setGoogleReady(false);
+              setRetryAttempt((attempt) => attempt + 1);
+            }}>
+            Retry Google sign-in
+          </button>
+        </>
+      )}
     </div>
   );
 }

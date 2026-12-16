@@ -13,7 +13,7 @@ export default function PrivacyPolicyPage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4 sm:px-8">
           <Link href="/" className="flex items-center gap-3">
-            <Image src="/capsu-logo.png" alt="Capiz State University" width={44} height={44} className="size-10 rounded-lg object-contain sm:size-11" />
+            <Image src="/capsu-logo.webp" alt="Capiz State University" width={44} height={44} className="size-10 rounded-lg object-contain sm:size-11" />
             <span className="text-sm font-semibold tracking-tight text-[#0C356A] sm:text-base">CAPSU Evaluation System</span>
           </Link>
           <Link href="/" className="rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:border-teal-600 hover:text-teal-700">

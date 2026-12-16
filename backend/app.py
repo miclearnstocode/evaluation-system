@@ -89,7 +89,16 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             response.headers["Access-Control-Allow-Headers"] = "Content-Type"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
             response.headers.add("Vary", "Origin")
-        response.headers["Cache-Control"] = "no-store"
+        if response.status_code < 400 and request.method == "GET" and request.path == "/api/announcements":
+            response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+        elif (
+            response.status_code < 400
+            and request.method == "GET"
+            and request.path.startswith("/api/announcements/files/")
+        ):
+            response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=300"
+        else:
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.errorhandler(ApiError)

@@ -7,7 +7,7 @@ import GoogleSignIn from "./components/google-sign-in";
 import { useRouter } from "next/navigation";
 import LegalModal, { LegalDocument } from "./components/legal-modal";
 import { FormEvent, useCallback, useState } from "react";
-import { apiFetch } from "./lib/api";
+import { signInRequest } from "./lib/api";
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -35,18 +35,20 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [slowSignIn, setSlowSignIn] = useState(false);
   const [error, setError] = useState("");
   const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading) return;
     setError("");
+    setSlowSignIn(false);
     setLoading(true);
     try {
-      const data = await apiFetch<{ role: "evaluator" | "admin" | "super_admin" }>("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
+      const data = await signInRequest(
+        "/api/auth/login", { email, password }, () => setSlowSignIn(true), email, (session) => session,
+      );
       const destination =
         data.role === "super_admin"
           ? "/super_admin/standing"
@@ -64,6 +66,7 @@ export default function LoginPage() {
       );
     } finally {
       setLoading(false);
+      setSlowSignIn(false);
     }
   }
 
@@ -215,6 +218,7 @@ export default function LoginPage() {
                 </div>
               )}
 
+              {slowSignIn && <p role="status" className="text-sm text-slate-600">Still signing in…</p>}
               <button
                 type="submit"
                 disabled={loading}

@@ -148,7 +148,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
       <main className="flex min-h-screen items-center justify-center bg-linear-to-br from-slate-100 via-white to-teal-50 px-5">
         <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-lg shadow-slate-900/5">
           <Image
-            src="/capsu-logo.png"
+            src="/capsu-logo.webp"
             alt="Capiz State University"
             width={56}
             height={56}
@@ -184,7 +184,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
         <aside className="hidden shrink-0 bg-linear-to-b from-capsu-banner-start to-capsu-banner-end text-white md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:flex-col md:self-start lg:w-60">
           <Link href={homeHref} className="flex items-center gap-3 border-b border-white/10 px-4 py-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-200">
             <Image
-              src="/capsu-logo.png"
+              src="/capsu-logo.webp"
               alt=""
               aria-hidden="true"
               width={44}

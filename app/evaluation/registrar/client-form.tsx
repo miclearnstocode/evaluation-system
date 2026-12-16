@@ -4,7 +4,7 @@ import { evaluationDraftKey } from "../evaluation-draft";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, ApiRequestError } from "../../lib/api";
 import EvaluatorHeader from "../evaluator-header";
 import { useWalkthroughAction } from "../../components/walkthrough";
 import { groupEvaluationSections, type EvaluationModule as GroupedModule } from "../evaluation-modules";
@@ -83,6 +83,7 @@ function requiresAnswer(question: Question) {
 }
 
 type EvaluationFormData = {
+  evaluator_id: number;
   cycle_id: number;
   target_id: number;
   target_name: string;
@@ -94,6 +95,24 @@ type EvaluationFormData = {
 };
 
 type Answer = string | number | boolean | number[];
+type PendingSubmission = { request_id: string; draftKey: string };
+
+function pendingSubmissionKey(cycleId: string | number, targetId: string | number) {
+  return `capsu:pending-evaluation:${cycleId}:${targetId}`;
+}
+
+function getSubmissionReceipt(cycleId: string | number, targetId: string | number, requestId: string) {
+  return apiFetch<unknown>("/api/evaluator/submission-receipt", {
+    method: "POST",
+    signal: AbortSignal.timeout(7000),
+    body: JSON.stringify({ cycle_id: Number(cycleId), target_id: Number(targetId), request_id: requestId }),
+  });
+}
+
+function isConfirmedSubmission(result: unknown) {
+  return typeof result === "object" && result !== null && "status" in result && result.status === "submitted";
+}
+
 type EvaluationDraft = {
   answers: Record<number, Answer>;
   screening: Partial<Record<ScreeningModuleId, boolean>>;
@@ -213,28 +232,40 @@ export default function EvaluationForm({
   const [submitting, setSubmitting] = useState(false);
   const [invalidQuestionId, setInvalidQuestionId] = useState<number>();
   const [draftKey, setDraftKey] = useState("");
+  const pendingRequest = useRef<PendingSubmission | null>(null);
   const [draftStatus, setDraftStatus] = useState("");
+  const [offline, setOffline] = useState(false);
+
+  useEffect(() => {
+    const updateConnection = () => setOffline(!navigator.onLine);
+    updateConnection();
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+    };
+  }, []);
 
   useEffect(() => {
     if (!cycleId || !targetId) {
       return;
     }
 
-    let active = true;
-    Promise.all([
-      apiFetch<EvaluationFormData>(
-        `/api/evaluator/targets/${encodeURIComponent(targetId)}/form?cycle_id=${encodeURIComponent(cycleId)}`,
-      ),
-      apiFetch<{ id: number }>("/api/auth/me").catch(() => null),
-    ])
-      .then(([data, account]) => {
-        if (!active) return;
+    const controller = new AbortController();
+    pendingRequest.current = null;
+    apiFetch<EvaluationFormData>(
+      `/api/evaluator/targets/${encodeURIComponent(targetId)}/form?cycle_id=${encodeURIComponent(cycleId)}`,
+      { signal: controller.signal },
+    )
+      .then((data) => {
+        if (controller.signal.aborted) return;
         setForm(data);
-        if (!account || !Number.isInteger(account.id)) {
+        if (!Number.isInteger(data.evaluator_id)) {
           setDraftStatus("Draft saving is unavailable.");
           return;
         }
-        const key = evaluationDraftKey(account.id, data.cycle_id, data.target_id);
+        const key = evaluationDraftKey(data.evaluator_id, data.cycle_id, data.target_id);
         setDraftKey(key);
         try {
           const saved = window.localStorage.getItem(key);
@@ -264,15 +295,33 @@ export default function EvaluationForm({
           setDraftStatus("The saved draft could not be restored.");
         }
       })
-      .catch((requestError: Error) => {
-        if (active) setError(requestError.message);
+      .catch(async (requestError: Error) => {
+        if (controller.signal.aborted) return;
+        if (requestError instanceof ApiRequestError && requestError.status === 409) {
+          try {
+            const key = pendingSubmissionKey(cycleId, targetId);
+            const pending: PendingSubmission | null = JSON.parse(window.localStorage.getItem(key) ?? "null");
+            if (pending?.request_id) {
+              const receipt = await getSubmissionReceipt(cycleId, targetId, pending.request_id);
+              if (controller.signal.aborted) return;
+              if (isConfirmedSubmission(receipt)) {
+                setSubmissionResult(isSubmissionResult(receipt) ? receipt : null);
+                setSubmitted(true);
+                window.localStorage.removeItem(pending.draftKey);
+                window.localStorage.removeItem(key);
+                return;
+              }
+            }
+          } catch {
+            // Retain the local draft until a receipt is confirmed.
+          }
+        }
+        if (!controller.signal.aborted) setError(requestError.message);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [cycleId, targetId]);
 
   function saveDraft(changes: Partial<EvaluationDraft>) {
@@ -281,7 +330,7 @@ export default function EvaluationForm({
       window.localStorage.setItem(draftKey, JSON.stringify({
         answers, screening, moduleId: currentModule?.id, ...changes,
       }));
-      setDraftStatus("Draft saved on this browser.");
+      setDraftStatus("Draft saved on this device");
     } catch {
       setDraftStatus("Draft could not be saved on this browser.");
     }
@@ -380,6 +429,8 @@ export default function EvaluationForm({
       }
     }
 
+    if (!navigator.onLine) return;
+
     const submittedAnswers = Object.fromEntries(
       modules.flatMap(module => {
         const questions = moduleQuestions(module);
@@ -393,14 +444,51 @@ export default function EvaluationForm({
     setError("");
     setSubmitting(true);
     try {
-      const result = await apiFetch<unknown>("/api/evaluator/submit", {
-        method: "POST",
-        body: JSON.stringify({
-          cycle_id: form.cycle_id,
-          target_id: form.target_id,
-          answers: submittedAnswers,
-        }),
-      });
+      const key = pendingSubmissionKey(form.cycle_id, form.target_id);
+      let stored: PendingSubmission | null = null;
+      try {
+        stored = JSON.parse(window.localStorage.getItem(key) ?? "null");
+      } catch {
+        // Keep the request ID in memory if browser storage is unavailable.
+      }
+      const matchingStored = draftKey && stored?.draftKey === draftKey ? stored : null;
+      const pending = pendingRequest.current ?? matchingStored ?? { request_id: crypto.randomUUID(), draftKey };
+      pendingRequest.current = pending;
+      try {
+        window.localStorage.setItem(key, JSON.stringify(pending));
+      } catch {
+        // The current form can still retry with its in-memory request ID.
+      }
+
+      let result: unknown;
+      try {
+        result = await apiFetch<unknown>("/api/evaluator/submit", {
+          method: "POST",
+          signal: AbortSignal.timeout(30000),
+          body: JSON.stringify({
+            cycle_id: form.cycle_id,
+            target_id: form.target_id,
+            answers: submittedAnswers,
+            request_id: pending.request_id,
+          }),
+        });
+        if (!isConfirmedSubmission(result)) throw new Error("Missing submission receipt.");
+      } catch (problem) {
+        if (problem instanceof ApiRequestError && ![408, 409, 502, 503, 504].includes(problem.status)) throw problem;
+        try {
+          result = await getSubmissionReceipt(form.cycle_id, form.target_id, pending.request_id);
+          if (!isConfirmedSubmission(result)) throw new Error("Missing submission receipt.");
+        } catch {
+          if (problem instanceof ApiRequestError && problem.status === 409) throw problem;
+          throw new Error("Submission could not be confirmed. Your answers are still in this form. Reconnect and try again.");
+        }
+      }
+      pendingRequest.current = null;
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        // A browser storage failure does not change the server's receipt.
+      }
       setSubmissionResult(isSubmissionResult(result) ? result : null);
       setSubmitted(true);
       if (draftKey) {
@@ -716,7 +804,7 @@ export default function EvaluationForm({
               Return to My Evaluations
             </Link>
           </div>
-        ) : form && submitted ? (
+        ) : submitted ? (
           <section className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-lg shadow-slate-200/50 sm:p-8">
             <div className="text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-2xl font-bold text-teal-800" aria-hidden="true">
@@ -877,8 +965,14 @@ export default function EvaluationForm({
             </div>
 
             <p role="status" className="text-xs text-slate-600">
-              {draftStatus || "Your draft is saved on this browser as you answer."}
+              {draftStatus || "Answers are saved on this device as you go."}
             </p>
+
+            {offline && (
+              <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                You’re offline. You can keep answering and moving between modules. Reconnect to submit.
+              </p>
+            )}
 
             <form onSubmit={advanceOrSubmit} noValidate className="space-y-6">
               {currentModule && (
@@ -975,7 +1069,7 @@ export default function EvaluationForm({
                   <button
                     id="evaluation-form-action"
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || (offline && !hasNextModule)}
                     className="group inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0047AB] to-capsu-banner-end px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/30 disabled:cursor-wait disabled:opacity-70 disabled:shadow-none"
                   >
                     {submitting ? (

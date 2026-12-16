@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, refreshWhileVisible } from "../../lib/api";
 import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../../lib/targets";
 import CycleReport from "./cycle-report";
 import ReviewPageHeader from "../../components/review-page-header";
@@ -36,6 +36,7 @@ type IndividualResponse = {
   mean_score?: number | null;
   section_scores?: { section_id: number; title: string; score: number }[];
 };
+type IndividualResponseCache = { key: string; items: IndividualResponse[] };
 type Results = {
   released: boolean;
   status: string;
@@ -43,7 +44,7 @@ type Results = {
   cycle?: { id: number; name: string };
   target?: { id: number; name: string };
   questions?: ResultQuestion[];
-  individual_responses?: IndividualResponse[];
+  individual_response_count: number;
 };
 
 const filterClassName = "mt-1.5 block w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 disabled:bg-slate-100";
@@ -56,6 +57,8 @@ export default function SuperAdminResultsPage() {
   const [targetId, setTargetId] = useState("");
   const [modulePage, setModulePage] = useState(0);
   const [results, setResults] = useState<Results | null>(null);
+  const [individualResponses, setIndividualResponses] = useState<IndividualResponseCache | null>(null);
+  const [failedIndividualResponseKey, setFailedIndividualResponseKey] = useState<string | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingResults, setLoadingResults] = useState(false);
   const [error, setError] = useState("");
@@ -90,10 +93,19 @@ export default function SuperAdminResultsPage() {
   const populatedModules = resultModules.filter(({ id }) =>
     results?.questions?.some((question) => (question.module ?? null) === id),
   );
-  const hasIndividualResponses = Boolean(results?.individual_responses?.length);
+  const hasIndividualResponses = Boolean(results?.individual_response_count);
   const pageCount = populatedModules.length + Number(hasIndividualResponses);
   const currentPage = Math.min(modulePage, Math.max(0, pageCount - 1));
   const currentModule = populatedModules[currentPage];
+  const individualResponseKey = `${cycleId}:${targetId}:${results?.individual_response_count ?? 0}`;
+  const selectedIndividualResponses = individualResponses?.key === individualResponseKey
+    ? individualResponses.items
+    : null;
+  const shouldLoadIndividualResponses = view === "office" && Boolean(results?.released)
+    && hasIndividualResponses && currentPage === populatedModules.length;
+  const loadingIndividualResponses = shouldLoadIndividualResponses
+    && selectedIndividualResponses === null
+    && failedIndividualResponseKey !== individualResponseKey;
   const selectedCycle = cycles.find((cycle) => String(cycle.id) === cycleId);
   const availableTargets = useMemo(
     () => targets.filter((target) => selectedCycle?.target_ids.includes(target.id)),
@@ -103,35 +115,64 @@ export default function SuperAdminResultsPage() {
   useEffect(() => {
     if (view !== "office" || !cycleId || !targetId) return;
     let active = true;
-    const loadResults = (initialLoad = false) => {
-      apiFetch<Results>(
-        `/api/admin/results?cycle_id=${encodeURIComponent(cycleId)}&target_id=${encodeURIComponent(targetId)}`,
-      )
-        .then((data) => {
-          if (active) {
-            setResults(data);
-            setError("");
-          }
-        })
-        .catch((requestError: Error) => {
-          if (active) {
-            setError(requestError.message);
-            setLoadingResults(false);
-          }
-        })
-        .finally(() => {
-          if (active && initialLoad) setLoadingResults(false);
-        });
+    let requestPending = false;
+    const loadResults = async (initialLoad = false) => {
+      if (requestPending) return;
+      requestPending = true;
+      try {
+        const data = await apiFetch<Results>(
+          `/api/admin/results?cycle_id=${encodeURIComponent(cycleId)}&target_id=${encodeURIComponent(targetId)}`,
+        );
+        if (active) {
+          setResults(data);
+          setError("");
+        }
+      } catch (requestError) {
+        if (active) {
+          setError(requestError instanceof Error ? requestError.message : "Could not load results.");
+        }
+      } finally {
+        requestPending = false;
+        if (active && initialLoad) setLoadingResults(false);
+      }
     };
-    loadResults(true);
-    const refreshTimer = selectedCycle?.status === "open"
-      ? window.setInterval(() => loadResults(), 15000)
+    void loadResults(true);
+    const stopRefreshing = selectedCycle?.status === "open"
+      ? refreshWhileVisible(() => loadResults(), 30000)
       : undefined;
     return () => {
       active = false;
-      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+      stopRefreshing?.();
     };
   }, [cycleId, targetId, selectedCycle?.status, view]);
+
+  useEffect(() => {
+    if (
+      view !== "office" || !results?.released || !hasIndividualResponses
+      || currentPage !== populatedModules.length
+      || individualResponses?.key === individualResponseKey
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    apiFetch<{ items: IndividualResponse[] }>(
+      `/api/admin/results/individual-responses?cycle_id=${encodeURIComponent(cycleId)}&target_id=${encodeURIComponent(targetId)}`,
+      { signal: controller.signal },
+    )
+      .then(({ items }) => setIndividualResponses({ key: individualResponseKey, items }))
+      .catch((requestError: Error) => {
+        if (!controller.signal.aborted) {
+          setFailedIndividualResponseKey(individualResponseKey);
+          setError(requestError.message);
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    cycleId, targetId, currentPage, hasIndividualResponses, individualResponseKey,
+    individualResponses, populatedModules.length, results?.released, view,
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-7">
@@ -303,7 +344,7 @@ export default function SuperAdminResultsPage() {
                   </section>
                 );
               })}
-              {!currentModule && !!results.individual_responses?.length && (
+              {!currentModule && hasIndividualResponses && (
                 <section className="space-y-4">
                   <div>
                     <h2 className="text-xl font-semibold text-[#0C356A]">Individual submitted evaluations</h2>
@@ -311,7 +352,11 @@ export default function SuperAdminResultsPage() {
                       Responses are shown without evaluator identity. Email addresses in written answers are redacted.
                     </p>
                   </div>
-                  {results.individual_responses.map((response, index) => (
+                  {loadingIndividualResponses && <p role="status" className="text-sm text-slate-600">Loading individual evaluations…</p>}
+                  {!loadingIndividualResponses && selectedIndividualResponses?.length === 0 && (
+                    <p className="text-sm text-slate-600">No individual evaluations are available.</p>
+                  )}
+                  {selectedIndividualResponses?.map((response, index) => (
                     <details key={index} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                       <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 font-semibold text-[#0C356A] hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
                         <span>Anonymous response {index + 1}</span>

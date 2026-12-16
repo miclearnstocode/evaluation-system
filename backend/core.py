@@ -280,7 +280,7 @@ def _current_user() -> dict[str, Any] | None:
         cursor = conn.cursor(dictionary=True)
         user = fetch_one(
             cursor,
-            "SELECT id, email, role, campus_id, position_role, is_central_staff, active "
+            "SELECT id, email, role, campus_id, position_role, is_central_staff, active, first_name, last_name "
             "FROM users WHERE id = %s",
             (user_id,),
         )

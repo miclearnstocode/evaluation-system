@@ -37,6 +37,7 @@ For production, build the frontend with the root `.env.production` and run Flask
 ## Bluehost cPanel static frontend
 
 Run `npm run build` from the repository root. Next.js writes the static site to `out/`. In cPanel File Manager, upload the **contents** of `out/` (including `_next/`) into the domain's document root, usually `public_html/`. The build uses trailing slashes so Apache can serve each route's `index.html`.
+When deploying with `deploy.sh`, the script adds guarded Apache compression and caching rules to the existing `.htaccess`. For manual uploads, configure equivalent `mod_deflate`, `mod_expires`, and `mod_headers` rules on the web host.
 
 The static frontend does not host the Flask API. Configure Bluehost or your API host to serve `/api/*` at `https://gsu.capsu.edu.ph`, or set `NEXT_PUBLIC_API_BASE_URL` in `.env.production` to the actual API origin before building. The API's `FRONTEND_ORIGINS` must include `https://gsu.capsu.edu.ph`.
 
@@ -44,7 +45,7 @@ Visit `/register` or select **Create evaluator account** on the sign-in page. Re
 
 The evaluation page lists only the offices/units assigned to the evaluator in `user_office_assignments`; unassigned targets cannot be opened or submitted directly. Evaluators can search and scroll their assigned offices/units. Super administrators can review the account email associated with each submission and retract a submission; retraction updates its aggregate counts and results.
 
-Administrators can view office-level mean scores only. Super administrators can also view section means and each evaluator's mean score. The live standing page refreshes open-cycle results every ten seconds.
+Administrators can view office-level mean scores only. Super administrators can also view section means and each evaluator's mean score. Live open-cycle results refresh every 30 seconds while the page is visible.
 
 ## Backend layout
 

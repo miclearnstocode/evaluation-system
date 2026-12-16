@@ -61,6 +61,12 @@ CREATE TABLE rde_center_directors (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE central_offices (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  office_name VARCHAR(150) NOT NULL UNIQUE,
+  office_head_name VARCHAR(150) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE offices (
   id INT AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(50) NOT NULL UNIQUE,
@@ -164,7 +170,8 @@ CREATE TABLE users (
     'student_leader',
     'campus_administrator_satellite_director',
     'director',
-    'vice_president'
+    'vice_president',
+    'head_of_office'
   ) NULL,
   years_of_service ENUM('lt_1', '1_5', '6_10', '11_plus') NULL,
   is_central_staff TINYINT(1) NOT NULL DEFAULT 0,
@@ -312,17 +319,12 @@ CREATE TABLE evaluator_response_scores (
 
 CREATE TABLE evaluator_answers (
   id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
-  submission_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   response_id CHAR(36) NOT NULL,
   question_id INT NOT NULL,
   answer_payload MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   KEY idx_answers_response (response_id),
-  KEY idx_answers_submission (submission_token),
   CONSTRAINT fk_answers_response
     FOREIGN KEY (response_id) REFERENCES evaluator_response_scores(response_id) ON DELETE CASCADE,
-  CONSTRAINT fk_answers_score_link
-    FOREIGN KEY (submission_token) REFERENCES evaluator_response_scores(score_link_token)
-    ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_answers_question
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 );
@@ -330,33 +332,15 @@ CREATE TABLE evaluator_answers (
 CREATE TABLE comments (
   id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
   submission_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  cycle_id INT NOT NULL,
-  target_id INT NOT NULL,
   question_id INT NOT NULL,
   comment_text MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   status ENUM('pending', 'approved', 'hidden') NOT NULL DEFAULT 'pending',
-  KEY idx_comments_target_status (cycle_id, target_id, status),
   KEY idx_comments_submission (submission_token),
-  CONSTRAINT fk_comments_cycle
-    FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
-  CONSTRAINT fk_comments_target
-    FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
   CONSTRAINT fk_comments_score_link
     FOREIGN KEY (submission_token) REFERENCES evaluator_response_scores(score_link_token)
     ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_comments_question
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
-);
-
-CREATE TABLE response_counts (
-  cycle_id INT NOT NULL,
-  target_id INT NOT NULL,
-  total_submissions INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (cycle_id, target_id),
-  CONSTRAINT fk_response_counts_cycle
-    FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
-  CONSTRAINT fk_response_counts_target
-    FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE
 );
 
 CREATE TABLE admin_audit_log (
@@ -443,3 +427,8 @@ CREATE TABLE announcement_files (
   CONSTRAINT fk_announcement_file FOREIGN KEY (announcement_id)
     REFERENCES announcements(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS evaluation_submission_receipts (
+  receipt_key CHAR(64) NOT NULL PRIMARY KEY,
+  receipt_payload MEDIUMTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

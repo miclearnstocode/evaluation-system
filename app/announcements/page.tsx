@@ -26,7 +26,7 @@ export default function AnnouncementsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch<{ items: Announcement[] }>("/api/announcements", { signal: controller.signal })
+    apiFetch<{ items: Announcement[] }>("/api/announcements", { signal: controller.signal, cache: "default" })
       .then(({ items }) => setPosts(items))
       .catch(() => {
         if (!controller.signal.aborted) setError("Announcements couldn’t be loaded. Please try again.");
@@ -84,7 +84,7 @@ export default function AnnouncementsPage() {
             </>}
       </div>
       <dialog ref={details} aria-labelledby="announcement-detail-title" onClose={() => setSelected(null)}
-        className="m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 sm:p-8">
+        className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 sm:p-8">
         <div className="mb-4 flex justify-end">
           <button type="button" onClick={() => details.current?.close()} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Close</button>
         </div>
@@ -103,7 +103,7 @@ export default function AnnouncementsPage() {
                   return file.kind === "qr" ? (
                     <figure key={file.id} className="rounded-xl border border-slate-200 p-3">
                       <a href={url} aria-label={`Open QR code for ${selected.title}`}>
-                        <Image src={url} alt={`QR code for ${selected.title}`} width={160} height={160} unoptimized className="aspect-square w-40 max-w-full object-contain" />
+                        <Image src={url} alt={`QR code for ${selected.title}`} width={160} height={160} loading="lazy" unoptimized className="aspect-square w-40 max-w-full object-contain" />
                       </a>
                       <figcaption className="mt-2 text-center text-xs font-medium text-slate-600">Open QR code</figcaption>
                     </figure>

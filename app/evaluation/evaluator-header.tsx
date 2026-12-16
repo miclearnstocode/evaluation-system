@@ -30,7 +30,7 @@ export default function EvaluatorHeader({ currentPage }: { currentPage: string }
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
         <Link href="/evaluation" className="flex min-w-0 items-center gap-3">
           <Image
-            src="/capsu-logo.png"
+            src="/capsu-logo.webp"
             alt="Capiz State University"
             width={44}
             height={44}

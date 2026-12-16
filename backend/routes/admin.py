@@ -1245,6 +1245,7 @@ def results():
             raise ApiError("Target not found in this cycle.", 404)
         report = compute_target_results(cursor, cycle_id, target_id, cycle=cycle)
         released = report["status"] == "released"
+        individual_response_count = len(report["individual_responses"])
         _audit(
             cursor, request_user(), "view" if released else "view_suppressed",
             "results", f"{cycle_id}:{target_id}",
@@ -1255,11 +1256,30 @@ def results():
         {"question": row["question"], "body": row["body"]}
         for row in _result_comments(report)
     ]
+    report.pop("individual_responses")
     return jsonify(
         **report, released=released, response_count=report["valid_count"],
+        individual_response_count=individual_response_count,
         cycle={"id": cycle_id, "name": cycle["name"]},
         target={"id": target_id, "name": target["target_name"]},
     )
+
+
+@bp.get("/api/admin/results/individual-responses")
+@require_role("super_admin")
+def result_individual_responses():
+    cycle_id = _positive_id(request.args.get("cycle_id"), "cycle_id")
+    target_id = _positive_id(request.args.get("target_id"), "target_id")
+    with connection() as conn:
+        cursor = conn.cursor(dictionary=True)
+        cycle = load_result_cycle(cursor, cycle_id)
+        if not _load_cycle_target(cursor, cycle_id, target_id):
+            raise ApiError("Target not found in this cycle.", 404)
+        report = compute_target_results(cursor, cycle_id, target_id, cycle=cycle, include_comments=False)
+        _audit(cursor, request_user(), "view", "result_responses", f"{cycle_id}:{target_id}")
+        conn.commit()
+        cursor.close()
+    return jsonify(items=report["individual_responses"])
 
 
 @bp.get("/api/admin/comments")
@@ -1295,9 +1315,9 @@ def moderate_comment(comment_id: uuid.UUID):
         cursor = conn.cursor(dictionary=True)
         comment = fetch_one(
             cursor,
-            "SELECT cm.id, cm.cycle_id, cm.target_id, cm.question_id, c.status AS cycle_status, "
-            "c.opens_at, c.closes_at "
-            "FROM comments cm JOIN eval_cycles c ON c.id = cm.cycle_id WHERE cm.id = %s",
+            "SELECT cm.id, c.status AS cycle_status, c.opens_at, c.closes_at "
+            "FROM comments cm JOIN evaluator_response_scores s ON s.score_link_token = cm.submission_token "
+            "JOIN eval_cycles c ON c.id = s.cycle_id WHERE cm.id = %s",
             (comment_id,),
         )
         if not comment:

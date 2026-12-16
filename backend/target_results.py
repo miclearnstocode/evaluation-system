@@ -118,7 +118,7 @@ def compute_target_results(
     }
     for row in fetch_all(
         cursor,
-        "SELECT a.submission_token, a.question_id, a.answer_payload FROM evaluator_answers a "
+        "SELECT s.score_link_token AS submission_token, a.question_id, a.answer_payload FROM evaluator_answers a "
         "JOIN evaluator_response_scores s ON s.response_id = a.response_id "
         "WHERE s.cycle_id = %s AND s.target_id = %s",
         scope,
@@ -262,8 +262,9 @@ def compute_target_results(
         for row in fetch_all(
             cursor,
             "SELECT cm.id, cm.submission_token, cm.question_id, q.prompt AS question, cm.comment_text, cm.status "
-            "FROM comments cm JOIN questions q ON q.id = cm.question_id "
-            "WHERE cm.cycle_id = %s AND cm.target_id = %s AND q.survey_id = %s AND q.is_archived = 0",
+            "FROM comments cm JOIN evaluator_response_scores s ON s.score_link_token = cm.submission_token "
+            "JOIN questions q ON q.id = cm.question_id "
+            "WHERE s.cycle_id = %s AND s.target_id = %s AND q.survey_id = %s AND q.is_archived = 0",
             (*scope, cycle["survey_id"]),
         ):
             token = ascii_text(row["submission_token"])

@@ -7,21 +7,33 @@ import { evaluationDraftKey } from "./evaluation-draft";
 import EvaluatorHeader from "./evaluator-header";
 import { StartWalkthroughButton, useIsWalkthroughAwaiting, useWalkthroughAction } from "../components/walkthrough";
 import { apiFetch } from "../lib/api";
-import { getTargetLocationLabel } from "../lib/targets";
+import { getTargetLocationLabel, type TargetType } from "../lib/targets";
 
 type Evaluation = {
   cycle_id: number | null;
   target_id: number;
+  target_type: TargetType;
   target_name: string;
   office_head_name?: string | null;
   campus_name: string | null;
   is_central: boolean | number;
   submitted: boolean;
 };
+type EvaluationTarget = Omit<Evaluation, "cycle_id" | "submitted">;
 
 function evaluationKey(evaluation: Evaluation) {
   return `${evaluation.cycle_id ?? "none"}:${evaluation.target_id}`;
 }
+
+const targetGroupLabels: Record<TargetType, string> = {
+  vice_president: "Vice Presidents",
+  campus_administrator: "Campus Administrators",
+  satellite_college_director: "Satellite College Directors",
+  director: "Directors",
+  rde_director: "RDE Directors",
+  rde_center_director: "RDE Center Directors",
+  office: "Head of Offices",
+};
 
 const statusStyles = {
   Completed: "bg-slate-100 text-slate-700 ring-slate-300",
@@ -63,37 +75,64 @@ export default function MyEvaluationsPage() {
   }
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const filteredEvaluations = useMemo(
-    () =>
-      evaluations.filter((evaluation) =>
-        [
-          evaluation.target_name,
-          evaluation.office_head_name ?? "",
-          getTargetLocationLabel(evaluation.campus_name, Boolean(evaluation.is_central)),
-        ].some((value) => value.toLocaleLowerCase().includes(normalizedQuery)),
-      ),
-    [evaluations, normalizedQuery],
-  );
+  const { targetGroups, filteredEvaluations } = useMemo(() => {
+    const matches = evaluations.filter((evaluation) =>
+      [
+        evaluation.target_name,
+        evaluation.office_head_name ?? "",
+        getTargetLocationLabel(evaluation.campus_name, Boolean(evaluation.is_central)),
+        targetGroupLabels[evaluation.target_type] ?? "Other targets",
+      ].some((value) => value.toLocaleLowerCase().includes(normalizedQuery)),
+    );
+    const grouped = new Map<string, Evaluation[]>();
+    for (const evaluation of matches) {
+      const label = targetGroupLabels[evaluation.target_type] ?? "Other targets";
+      const group = grouped.get(label) ?? [];
+      group.push(evaluation);
+      grouped.set(label, group);
+    }
+
+    const ordered: Evaluation[] = [];
+    const targetGroups = [...grouped].map(([label, entries]) => ({
+      label,
+      options: entries.map((evaluation) => ({ evaluation, index: ordered.push(evaluation) - 1 })),
+    }));
+    return { targetGroups, filteredEvaluations: ordered };
+  }, [evaluations, normalizedQuery]);
 
   useEffect(() => {
     let active = true;
     let refreshDrafts: (() => void) | undefined;
-    Promise.all([
-      apiFetch<{ items: Evaluation[] }>("/api/evaluator/targets"),
-      apiFetch<{ id: number }>("/api/auth/me").catch(() => null),
-    ])
-      .then(([data, account]) => {
+    apiFetch<{
+      evaluator_id: number;
+      cycles: { cycle_id: number }[];
+      targets: EvaluationTarget[];
+      submitted: { cycle_id: number; target_id: number }[];
+    }>("/api/evaluator/targets")
+      .then((data) => {
         if (!active) return;
-        setEvaluations(data.items);
-        if (!account || !Number.isInteger(account.id)) return;
+        const submitted = new Set(
+          data.submitted.map(({ cycle_id, target_id }) => `${cycle_id}:${target_id}`),
+        );
+        const evaluations = data.cycles.length
+          ? data.cycles.flatMap(({ cycle_id }) =>
+              data.targets.map((target) => ({
+                ...target,
+                cycle_id,
+                submitted: submitted.has(`${cycle_id}:${target.target_id}`),
+              })),
+            )
+          : data.targets.map((target) => ({ ...target, cycle_id: null, submitted: false }));
+        setEvaluations(evaluations);
+        if (!Number.isInteger(data.evaluator_id)) return;
 
         refreshDrafts = () => {
           const saved = new Set<string>();
-          for (const evaluation of data.items) {
+          for (const evaluation of evaluations) {
             if (evaluation.submitted || evaluation.cycle_id === null) continue;
             try {
               const raw = window.localStorage.getItem(
-                evaluationDraftKey(account.id, evaluation.cycle_id, evaluation.target_id),
+                evaluationDraftKey(data.evaluator_id, evaluation.cycle_id, evaluation.target_id),
               );
               if (!raw) continue;
               const draft = JSON.parse(raw);
@@ -362,7 +401,7 @@ export default function MyEvaluationsPage() {
                     id={listboxId}
                     role="listbox"
                     aria-label="Evaluation targets"
-                    className="mt-3 max-h-[min(25rem,48dvh)] w-full space-y-1 overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5"
+                    className="mt-3 max-h-[min(25rem,48dvh)] w-full space-y-3 overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-2"
                   >
                     {filteredEvaluations.length === 0 ? (
                       <li role="presentation" className="px-4 py-6 text-center text-sm text-slate-500">
@@ -371,45 +410,54 @@ export default function MyEvaluationsPage() {
                           : "No targets match your search."}
                       </li>
                     ) : (
-                      filteredEvaluations.map((evaluation, index) => {
-                        const key = evaluationKey(evaluation);
-                        const isActive = open && index === activeIndex;
-                        const isSelected = key === selectedEvaluationKey;
-                        return (
-                          <li
-                            key={key}
-                            id={`target-option-${index}`}
-                            data-index={index}
-                            role="option"
-                            aria-selected={isSelected}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onMouseEnter={() => setActiveIndex(index)}
-                            onClick={() => chooseEvaluation(evaluation)}
-                            className={`flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-sm transition sm:flex-nowrap ${
-                              isSelected
-                                ? "border-teal-200 bg-teal-50"
-                                : isActive
-                                  ? "border-transparent bg-teal-50/70"
-                                  : "border-transparent hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className="min-w-0">
-                              <span className={`block wrap-anywhere ${isSelected ? "font-semibold text-teal-900" : "font-medium text-slate-800"}`}>
-                                {evaluation.target_name}
-                              </span>
-                              <span className="mt-0.5 block wrap-anywhere text-xs text-slate-500">
-                                {evaluation.office_head_name ? `${evaluation.office_head_name} · ` : ""}
-                                {locationOf(evaluation)}
-                              </span>
-                            </span>
-                            <span
-                              className={`mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${statusStyles[targetStatus(evaluation)]}`}
-                            >
-                              {targetStatus(evaluation)}
-                            </span>
-                          </li>
-                        );
-                      })
+                      targetGroups.map(({ label, options }) => (
+                        <li key={label} role="presentation" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                          <ul role="group" aria-label={label} className="p-1.5">
+                            <li role="presentation" className="mb-1 rounded-lg bg-capsu-sky-tint px-3 py-2 text-sm font-semibold text-capsu-deep-blue">
+                              {label}
+                            </li>
+                            {options.map(({ evaluation, index }) => {
+                                const key = evaluationKey(evaluation);
+                                const isActive = open && index === activeIndex;
+                                const isSelected = key === selectedEvaluationKey;
+                                return (
+                                  <li
+                                    key={key}
+                                    id={`target-option-${index}`}
+                                    data-index={index}
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveIndex(index)}
+                                    onClick={() => chooseEvaluation(evaluation)}
+                                    className={`flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-sm transition sm:flex-nowrap ${
+                                      isSelected
+                                        ? "border-teal-200 bg-teal-50"
+                                        : isActive
+                                          ? "border-transparent bg-teal-50/70"
+                                          : "border-transparent hover:bg-slate-50"
+                                    }`}
+                                  >
+                                    <span className="min-w-0">
+                                      <span className={`block wrap-anywhere ${isSelected ? "font-semibold text-teal-900" : "font-medium text-slate-800"}`}>
+                                        {evaluation.target_name}
+                                      </span>
+                                      <span className="mt-0.5 block wrap-anywhere text-xs text-slate-500">
+                                        {evaluation.office_head_name ? `${evaluation.office_head_name} · ` : ""}
+                                        {locationOf(evaluation)}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className={`mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${statusStyles[targetStatus(evaluation)]}`}
+                                    >
+                                      {targetStatus(evaluation)}
+                                    </span>
+                                  </li>
+                                );
+                            })}
+                          </ul>
+                        </li>
+                      ))
                     )}
                   </ul>
                 )}

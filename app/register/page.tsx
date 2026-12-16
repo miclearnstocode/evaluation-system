@@ -48,34 +48,12 @@ const facultyOfficeOrder: Record<TargetType, number> = {
   office: 6,
 };
 
-const leadershipOfficeTypes: Partial<Record<string, readonly TargetType[]>> = {
-  director: ["director", "rde_director"],
-  vice_president: ["vice_president"],
-  campus_administrator_satellite_director: ["campus_administrator", "satellite_college_director"],
-};
+function usesCentralOffice(role: string) {
+  return role === "director" || role === "vice_president" || role === "head_of_office";
+}
 
-function officeAvailable(office: MembershipOption, role: string, campus: string) {
-  const allowedTypes = leadershipOfficeTypes[role];
-  if (allowedTypes && !allowedTypes.includes(office.target_type)) {
-    return false;
-  }
-
-  if (role === "teaching_faculty" && office.target_type === "vice_president") {
-    return false;
-  }
-
-  if (role === "student_leader" && !office.student_leader_available) {
-    return false;
-  }
-
-  const isCampusOffice =
-    office.target_type === "campus_administrator" ||
-    office.target_type === "satellite_college_director";
-  if (isCampusOffice) {
-    return campus !== "" && office.campus_code === campus;
-  }
-
-  return true;
+function officeAvailable(office: MembershipOption, role: string) {
+  return role !== "student_leader" || office.student_leader_available;
 }
 
 function StepCard({
@@ -115,7 +93,7 @@ export default function RegisterPage() {
   const [selectedOfficeCodes, setSelectedOfficeCodes] = useState<string[]>([]);
   const [selectedLocationCode, setLocationCode] = useState("");
   const centralOfficeCode = options?.locations.find(location => location.id === 28)?.code ?? "";
-  const locationCode = positionRole === "vice_president" ? centralOfficeCode : selectedLocationCode;
+  const locationCode = usesCentralOffice(positionRole) ? centralOfficeCode : selectedLocationCode;
   const [yearsOfService, setYearsOfService] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -153,7 +131,7 @@ export default function RegisterPage() {
 
   const sectionsByType = new Map<TargetType, RegistrationOptions["office_sections"][number]>();
   for (const section of options?.office_sections ?? []) {
-    const offices = section.offices.filter((office) => officeAvailable(office, positionRole, locationCode));
+    const offices = section.offices.filter((office) => officeAvailable(office, positionRole));
     if (offices.length === 0) continue;
 
     const sectionType = section.target_type === "office" ? "director" : section.target_type;
@@ -178,14 +156,14 @@ export default function RegisterPage() {
   const isStudentLeader = positionRole === "student_leader";
   const showOfficeMembership = positionRole !== "" && !isStudentLeader;
 
-  function retainAvailableOffices(role: string, campus: string) {
+  function retainAvailableOffices(role: string) {
     if (!role || role === "student_leader") {
       setSelectedOfficeCodes([]);
       return;
     }
     setSelectedOfficeCodes((current) => current.filter((code) =>
       options?.memberships.some((office) =>
-        office.unit_code === code && officeAvailable(office, role, campus),
+        office.unit_code === code && officeAvailable(office, role),
       ),
     ));
   }
@@ -242,7 +220,7 @@ export default function RegisterPage() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
           <Link href="/" className="flex items-center gap-3">
             <Image
-              src="/capsu-logo.png"
+              src="/capsu-logo.webp"
               alt="Capiz State University"
               width={44}
               height={44}
@@ -421,7 +399,7 @@ export default function RegisterPage() {
                           value={positionRole}
                           onChange={(event) => {
                             setPositionRole(event.target.value);
-                            retainAvailableOffices(event.target.value, event.target.value === "vice_president" ? centralOfficeCode : selectedLocationCode);
+                            retainAvailableOffices(event.target.value);
                             if (event.target.value === "student_leader") {
                               setYearsOfService("");
                             }
@@ -430,7 +408,7 @@ export default function RegisterPage() {
                           className={fieldClassName}
                         >
                           <option value="">Choose your role</option>
-                          {options.position_roles.map((option) => (
+                          {options.position_roles.filter(option => !centralOfficeCode || locationCode !== centralOfficeCode || !["teaching_faculty", "student_leader"].includes(option.value)).map((option) => (
                             <option key={option.value} value={option.value}>{option.label}</option>
                           ))}
                         </select>
@@ -442,17 +420,19 @@ export default function RegisterPage() {
                         </label>
                         <select
                           id="campus-location"
-                          disabled={positionRole === "vice_president"}
+                          disabled={usesCentralOffice(positionRole)}
                           value={locationCode}
                           onChange={(event) => {
                             setLocationCode(event.target.value);
-                            retainAvailableOffices(positionRole, event.target.value);
                           }}
                           required
                           className={fieldClassName}
                         >
                           <option value="">Choose your campus/location</option>
-                          {options.locations.filter(location => positionRole !== "vice_president" || location.id === 28).map((location) => (
+                          {options.locations.filter(location =>
+                            (!usesCentralOffice(positionRole) || location.id === 28) &&
+                            (!["teaching_faculty", "student_leader"].includes(positionRole) || location.id !== 28),
+                          ).map((location) => (
                             <option key={location.code} value={location.code}>{getTargetLocationLabel(location.name, location.id === 28)}</option>
                           ))}
                         </select>

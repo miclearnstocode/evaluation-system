@@ -20,7 +20,7 @@ export default function PublicHeader({ current }: { current: (typeof links)[numb
           <span className="absolute -right-35 -bottom-9 hidden h-40 w-41 -skew-x-35 rounded-tl-2xl bg-capsu-banner-start xl:block" />
         </div>
         <Link href="/" className="flex min-w-0 items-center gap-3 rounded-lg py-1 focus-visible:outline-2 focus-visible:outline-blue-700 sm:gap-4">
-          <Image src="/capsu-logo.png" alt="" width={64} height={64} className="size-11 shrink-0 object-contain sm:size-14" />
+          <Image src="/capsu-logo.webp" alt="" width={64} height={64} className="size-11 shrink-0 object-contain sm:size-14" />
           <span className="min-w-0 border-l-2 border-[#17365d] pl-3 sm:pl-4">
             <span className="block text-base font-bold leading-tight tracking-tight text-[#0C356A] sm:text-xl xl:text-2xl">CAPSU Evaluation System</span>
           </span>

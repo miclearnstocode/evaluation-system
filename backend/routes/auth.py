@@ -16,6 +16,7 @@ POSITION_ROLES = [
     {"value": "campus_administrator_satellite_director", "label": "Campus Administrator / Satellite College Director"},
     {"value": "director", "label": "Director"},
     {"value": "vice_president", "label": "Vice President"},
+    {"value": "head_of_office", "label": "Head of Office"},
 ]
 
 SERVICE_YEARS = [
@@ -51,11 +52,6 @@ STUDENT_LEADER_DIRECTOR_CODES = {
     "DIR_SAS", "DIR_SPORTS", "DIR_CULTURAL",
 }
 
-LEADERSHIP_OFFICE_TYPES = {
-    "director": {"director", "rde_director"},
-    "vice_president": {"vice_president"},
-    "campus_administrator_satellite_director": {"campus_administrator", "satellite_college_director"},
-}
 STUDENT_CAPSU_EMAIL = re.compile(r"[^@\s]+@student\.capsu\.edu\.ph", re.IGNORECASE)
 
 
@@ -290,7 +286,7 @@ def registration_options():
                     cursor,
                     "SELECT office.code, office.title AS name FROM `offices` office "
                     "JOIN targets t ON t.office_id = office.id AND t.target_type = 'office' "
-                    "WHERE t.is_central = 1 AND t.active = 1 ORDER BY office.title",
+                    "WHERE t.active = 1 ORDER BY office.title",
                 )
             elif has_campus:
                 rows = fetch_all(
@@ -420,8 +416,17 @@ def register():
             )
             if not campus:
                 raise ApiError("Select a valid campus or office location.")
+            if position_role == "student_leader" and campus["id"] == 28:
+                raise ApiError("Student Leaders must select a campus.")
+            if position_role == "teaching_faculty" and campus["id"] == 28:
+                raise ApiError("Teaching Faculty must select a campus.")
+            if position_role == "director" and campus["id"] != 28:
+                raise ApiError("Directors must select Central Office.")
             if position_role == "vice_president" and campus["id"] != 28:
                 raise ApiError("Vice Presidents must select Central Office.")
+
+            if position_role == "head_of_office" and campus["id"] != 28:
+                raise ApiError("Heads of Office must select Central Office.")
 
             offices_by_code = {}
             if office_unit_codes:
@@ -437,7 +442,6 @@ def register():
                         if has_campus
                         else "NULL AS campus_id, NULL AS campus_is_central, "
                     )
-                    central_filter = " AND t.is_central = 1" if target_type == "office" else ""
                     rows = fetch_all(
                         cursor,
                         f"SELECT office.id AS source_id, office.code, {campus_columns}"
@@ -445,7 +449,7 @@ def register():
                         f"FROM `{table}` office {campus_join}"
                         f"LEFT JOIN targets t ON t.{reference_column} = office.id "
                         "AND t.target_type = %s "
-                        f"WHERE office.code IN ({placeholders}){central_filter}",
+                        f"WHERE office.code IN ({placeholders})",
                         (target_type, *office_unit_codes),
                     )
                     for row in rows:
@@ -460,14 +464,10 @@ def register():
                 raise ApiError("One of the selected Offices/Units is unavailable.", 409)
             for code in office_unit_codes:
                 office = offices_by_code[code][0]
-                allowed_types = LEADERSHIP_OFFICE_TYPES.get(position_role)
-                if allowed_types is not None and office["target_type"] not in allowed_types:
-                    raise ApiError("Select an office or unit that matches your position.")
                 campus_matches = office["campus_id"] == campus["id"]
-                if office["campus_id"] is not None and not campus_matches:
-                    raise ApiError("Select the campus office for your chosen campus.")
-                if position_role == "student_leader" and not _student_leader_office_allowed(
-                    office["target_type"], code, campus_matches
+                if position_role == "student_leader" and (
+                    (office["campus_id"] is not None and not campus_matches)
+                    or not _student_leader_office_allowed(office["target_type"], code, campus_matches)
                 ):
                     raise ApiError("Select offices available to Student Leaders at your campus.")
             if any(

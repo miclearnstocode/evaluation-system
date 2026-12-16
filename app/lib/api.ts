@@ -82,7 +82,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       try {
         const response = await fetch(apiUrl(path), {
           ...init,
-          cache: "no-store",
+            cache: init.cache ?? (
+            method === "GET" && path.split("?")[0] === "/api/announcements"
+              ? "default"
+              : "no-store"
+          ),
           credentials: "include",
           headers: {
             ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
@@ -119,5 +123,77 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     }
   } finally {
     progress?.finish();
+  }
+}
+
+export function refreshWhileVisible(refresh: () => Promise<void>, interval: number) {
+  let timer: number | undefined;
+  let active = true;
+  let requestPending = false;
+
+  const schedule = () => {
+    if (active && document.visibilityState === "visible") {
+      timer = window.setTimeout(run, interval);
+    }
+  };
+
+  const run = async () => {
+    timer = undefined;
+    if (!active || requestPending || document.visibilityState !== "visible") return;
+    requestPending = true;
+    try {
+      await refresh();
+    } finally {
+      requestPending = false;
+      schedule();
+    }
+  };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = undefined;
+    } else if (!requestPending) {
+      if (timer !== undefined) window.clearTimeout(timer);
+      void run();
+    }
+  };
+
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  schedule();
+  return () => {
+    active = false;
+    if (timer !== undefined) window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  };
+}
+
+type SignInSession = { email: string; role: "evaluator" | "admin" | "super_admin" };
+
+export async function signInRequest<T>(
+  path: string,
+  body: object,
+  onSlow: () => void,
+  sessionEmail: string | null,
+  recover: (session: SignInSession) => T,
+): Promise<T> {
+  const slow = setTimeout(onSlow, 2500);
+  const signal = AbortSignal.timeout(25000);
+  try {
+    return await apiFetch<T>(path, { method: "POST", body: JSON.stringify(body), signal });
+  } catch (error) {
+    if (!signal.aborted && error instanceof ApiRequestError && ![408, 502, 503, 504].includes(error.status)) {
+      throw error;
+    }
+    onSlow();
+    const session = await apiFetch<SignInSession>("/api/auth/me", {
+      signal: AbortSignal.timeout(6000),
+    }).catch(() => null);
+    if (session && sessionEmail && session.email.toLowerCase() === sessionEmail.trim().toLowerCase()) {
+      return recover(session);
+    }
+    throw new Error("Sign-in could not be confirmed. Check your connection and try again.");
+  } finally {
+    clearTimeout(slow);
   }
 }

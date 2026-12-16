@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   title: "CAPSU Evaluation System",
   description: "CAPSU Evaluation System",
   icons: {
-    icon: "/capsu-logo.png",
+    icon: "/capsu-logo.webp",
   },
 };
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EVALUATION_MODULES } from "../evaluation/evaluation-modules";
-import { apiFetch } from "../lib/api";
+import { apiFetch, refreshWhileVisible } from "../lib/api";
 import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
 import ReviewPageHeader from "./review-page-header";
 
@@ -80,38 +80,44 @@ export default function OfficeStandingPage({
     initialCycleHandled.current = true;
 
     let active = true;
-    const loadStanding = () => {
-      apiFetch<StandingResponse>(`/api/admin/standing?cycle_id=${encodeURIComponent(cycleId)}`)
-        .then((data) => {
-          if (!active) return;
-          if (data.role !== expectedRole) {
-            setRole(null);
-            setItems([]);
-            setSelectedTargetId(null);
-            setError("This page is not available for your account role.");
-            return;
-          }
-          setItems(data.items);
-          setSelectedTargetId((current) =>
-            data.items.some((item) => item.target_id === current)
-              ? current
-              : null,
-          );
-        })
-        .catch((requestError: Error) => {
-          if (active) setError(requestError.message);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
+    let requestPending = false;
+    const loadStanding = async () => {
+      if (requestPending) return;
+      requestPending = true;
+      try {
+        const data = await apiFetch<StandingResponse>(
+          `/api/admin/standing?cycle_id=${encodeURIComponent(cycleId)}`,
+        );
+        if (!active) return;
+        if (data.role !== expectedRole) {
+          setRole(null);
+          setItems([]);
+          setSelectedTargetId(null);
+          setError("This page is not available for your account role.");
+          return;
+        }
+        setItems(data.items);
+        setSelectedTargetId((current) =>
+          data.items.some((item) => item.target_id === current)
+            ? current
+            : null,
+        );
+      } catch (requestError) {
+        if (active) {
+          setError(requestError instanceof Error ? requestError.message : "Could not load office scores.");
+        }
+      } finally {
+        requestPending = false;
+        if (active) setLoading(false);
+      }
     };
-    if (!isInitialCycle) loadStanding();
-    const refreshTimer = selectedCycle?.status === "open"
-      ? window.setInterval(loadStanding, 10000)
+    if (!isInitialCycle) void loadStanding();
+    const stopRefreshing = selectedCycle?.status === "open"
+      ? refreshWhileVisible(loadStanding, 30000)
       : undefined;
     return () => {
       active = false;
-      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+      stopRefreshing?.();
     };
   }, [cycleId, expectedRole, selectedCycle?.status]);
 
@@ -180,7 +186,7 @@ export default function OfficeStandingPage({
             <h2 id="office-scores-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Office scores</h2>
             {selectedCycle?.status === "open" && (
               <p className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-                Refreshes every 10 seconds
+                Refreshes every 30 seconds while this page is visible
               </p>
             )}
           </div>

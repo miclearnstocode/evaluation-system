@@ -368,7 +368,7 @@ class RegistrationFlowTests(unittest.TestCase):
                         for index in range(count)
                     ]
                     if table == "offices":
-                        self.assertIn("t.is_central = 1 AND t.active = 1", query)
+                        self.assertIn("WHERE t.active = 1", query)
                     if table == "campus_administrators":
                         self.assertIn("c.location_code AS campus_code", query)
                         rows[2]["campus_code"] = "BURIAS"
@@ -834,9 +834,9 @@ class RegistrationFlowTests(unittest.TestCase):
             ("rde_director", "RESEARCH_OFFICE", None, 400),
         ]
         role_cases = [("student_leader", *case) for case in cases] + [
-            ("teaching_faculty", "campus_administrator", "CAMPUS_ADMIN_BURIAS", 21, 400),
+            ("teaching_faculty", "campus_administrator", "CAMPUS_ADMIN_BURIAS", 21, 201),
             ("teaching_faculty", "satellite_college_director", "SATELLITE_DIRECTOR_TAPAZ", 27, 201),
-            ("teaching_faculty", "satellite_college_director", "SATELLITE_DIRECTOR_PILAR", 20, 400),
+            ("teaching_faculty", "satellite_college_director", "SATELLITE_DIRECTOR_PILAR", 20, 201),
             ("teaching_faculty", "director", "BAC", None, 201),
             ("teaching_faculty", "rde_director", "RESEARCH_OFFICE", None, 201),
             ("director", "director", "BAC", None, 201),
@@ -847,15 +847,20 @@ class RegistrationFlowTests(unittest.TestCase):
             ("vice_president", "director", "BAC", None, 400),
             ("vice_president", "rde_director", "RESEARCH_OFFICE", None, 400),
             ("vice_president", "rde_center_director", "FOOD_TECH_CENTER", None, 400),
-            ("campus_administrator_satellite_director", "director", "DIR_BAC", None, 400),
+            ("campus_administrator_satellite_director", "director", "DIR_BAC", None, 201),
             ("campus_administrator_satellite_director", "satellite_college_director", "SATELLITE_DIRECTOR_TAPAZ", 27, 201),
         ]
-        campus_cases = [("TAPAZ", 27, *case) for case in role_cases] + [
+        campus_cases = [
+            ("CENTRAL", 28, *case) if case[0] == "director" else ("TAPAZ", 27, *case)
+            for case in role_cases
+        ] + [
+            ("TAPAZ", 27, "director", "director", "BAC", None, 400),
             ("BURIAS", 21, "campus_administrator_satellite_director", "campus_administrator", "CAMPUS_ADMIN_BURIAS", 21, 201),
             ("CENTRAL", 28, "vice_president", "vice_president", "VP_ACADEMIC", None, 201),
+            ("CENTRAL", 28, "vice_president", "director", "BAC", None, 201),
             ("BURIAS", 21, "vice_president", "campus_administrator", "CAMPUS_ADMIN_BURIAS", 21, 400),
             ("BURIAS", 21, "non_teaching_staff", "campus_administrator", "CAMPUS_ADMIN_BURIAS", 21, 201),
-            ("BURIAS", 21, "non_teaching_staff", "satellite_college_director", "SATELLITE_DIRECTOR_TAPAZ", 27, 400),
+            ("BURIAS", 21, "non_teaching_staff", "satellite_college_director", "SATELLITE_DIRECTOR_TAPAZ", 27, 201),
         ]
         for location, campus_id, role, target_type, code, office_campus, status in campus_cases:
             with self.subTest(location=location, role=role, code=code):

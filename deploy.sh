@@ -43,6 +43,35 @@ for f in .htaccess api-relay.php; do
 done
 rm -rf "$BACKUP_DIR"
 
+if [ -f ".htaccess" ] && ! grep -Fq "# BEGIN evaluation-system performance" .htaccess; then
+  cat >> .htaccess <<'EOF'
+
+# BEGIN evaluation-system performance
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresActive On
+  <FilesMatch "\.(?:js|css|woff2)$">
+    ExpiresDefault "access plus 1 year"
+  </FilesMatch>
+  <FilesMatch "\.(?:webp|png|jpg|jpeg|svg|ico)$">
+    ExpiresDefault "access plus 1 day"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "\.(?:js|css|woff2)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.(?:webp|png|jpg|jpeg|svg|ico)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+</IfModule>
+# END evaluation-system performance
+EOF
+  echo "⚡ Added guarded compression and static asset caching rules to .htaccess"
+fi
+
 echo "🧹 Removing the zip file..."
 rm -f out.zip
 
