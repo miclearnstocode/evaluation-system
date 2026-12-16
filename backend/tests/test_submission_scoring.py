@@ -142,7 +142,7 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
             for query, parameters in queries
             if "INSERT INTO evaluator_response_scores" in query
         )
-        self.assertEqual(len(score_insert), 5)
+        self.assertEqual(len(score_insert), 6)
         with app.app_context():
             saved_scores = unseal("scores", score_insert[4])
         self.assertEqual(saved_scores["total_score"], 13.5)
@@ -155,7 +155,7 @@ class EvaluationScoringPersistenceTests(unittest.TestCase):
             for query, parameters in connection.db_cursor.batch_executed
             if "INSERT INTO evaluator_answers" in query
         )
-        self.assertTrue(all(len(answer) == 4 and answer[1] == score_insert[0] for answer in answer_insert))
+        self.assertTrue(all(len(answer) == 5 and answer[1] == score_insert[0] for answer in answer_insert))
         with app.app_context():
             self.assertEqual([unseal("answer", answer[3])["score"] for answer in answer_insert], [8.0, 2.5, 3.0])
         participation_insert = next(

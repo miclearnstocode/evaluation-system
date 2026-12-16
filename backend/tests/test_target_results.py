@@ -95,7 +95,7 @@ class TargetResultsTests(unittest.TestCase):
             ],
         )
         self.assertEqual(result["weighted_mean"], 3.85)  # 50 points / 13 weight
-        self.assertEqual([r["mean_score"] for r in result["individual_responses"]], [4.0, 3.78])
+        self.assertCountEqual([r["mean_score"] for r in result["individual_responses"]], [4.0, 3.78])
         self.assertEqual([r["score"] for r in result["section_scores"]], [3.17, 4.43])
 
     def test_module_scores_pool_section_weights_and_preserve_the_release_gate(self):

@@ -387,9 +387,9 @@ def submit_evaluation():
             scores = _receipt_scores(score_data)
             cursor.execute(
                 "INSERT INTO evaluator_response_scores "
-                "(response_id, score_link_token, cycle_id, target_id, score_payload) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                (response_id, link, cycle_id, target_id, seal("scores", scores)),
+                "(response_id, score_link_token, cycle_id, target_id, score_payload, id) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (response_id, link, cycle_id, target_id, seal("scores", scores), str(uuid.uuid4())),
             )
             stage = "answers"
             if individual_answers:
@@ -399,11 +399,11 @@ def submit_evaluation():
                     encrypted_answers.append((link, response_id, question_id, seal("answer", {
                         "value": answer_value,
                         "score": float(score) if score is not None else None,
-                    })))
+                    }), str(uuid.uuid4())))
                 cursor.executemany(
                     "INSERT INTO evaluator_answers "
-                    "(submission_token, response_id, question_id, answer_payload) "
-                    "VALUES (%s, %s, %s, %s)",
+                    "(submission_token, response_id, question_id, answer_payload, id) "
+                    "VALUES (%s, %s, %s, %s, %s)",
                     encrypted_answers,
                 )
             cursor.execute(
@@ -414,9 +414,9 @@ def submit_evaluation():
             for question_id, body in comments:
                 cursor.execute(
                     "INSERT INTO comments "
-                    "(submission_token, cycle_id, target_id, question_id, comment_text) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (link, cycle_id, target_id, question_id, seal("comment", body)),
+                    "(submission_token, cycle_id, target_id, question_id, comment_text, id) "
+                    "VALUES (%s, %s, %s, %s, %s, %s)",
+                    (link, cycle_id, target_id, question_id, seal("comment", body), str(uuid.uuid4())),
                 )
             conn.commit()
         except mysql.connector.IntegrityError as error:

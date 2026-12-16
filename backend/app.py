@@ -68,7 +68,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         SESSION_COOKIE_SECURE=app.config["COOKIE_SECURE"],
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     )
-    logging.getLogger("werkzeug").addFilter(SuppressSubmissionAccessLog())
+    for logger_name in ("werkzeug", "gunicorn.access"):
+        logger = logging.getLogger(logger_name)
+        if not any(isinstance(item, SuppressSubmissionAccessLog) for item in logger.filters):
+            logger.addFilter(SuppressSubmissionAccessLog())
 
     @app.before_request
     def enforce_origin() -> None:
@@ -101,7 +104,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     def handle_unexpected_error(error: Exception):
         if request.path == "/api/evaluator/submit":
             return jsonify(error="Submission could not be completed. Please try again."), 503
-        app.logger.exception("Unhandled API error")
+        if request.path != "/api/admin/submissions/review":
+            app.logger.error("Unhandled API error")
         return jsonify(error="The request could not be completed."), 500
 
     @app.route("/api/<path:_path>", methods=["OPTIONS"])

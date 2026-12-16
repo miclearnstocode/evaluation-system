@@ -10,11 +10,7 @@ export class ApiRequestError extends Error {
 
 export function apiUrl(path: string): string {
   const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
-  const localApiHost =
-    typeof window !== "undefined" && window.location.hostname === "127.0.0.1" ? "127.0.0.1" : "localhost";
-  const apiBaseUrl =
-    configuredApiBaseUrl || (process.env.NODE_ENV === "development" ? `http://${localApiHost}:5000` : "");
-  return `${apiBaseUrl}${path}`;
+  return `${configuredApiBaseUrl ?? ""}${path}`;
 }
 
 let slowRequests = 0;

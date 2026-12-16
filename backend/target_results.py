@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+from random import SystemRandom
 from typing import Any
 
 from cryptography.exceptions import InvalidTag
@@ -93,7 +94,7 @@ def compute_target_results(
     envelopes = fetch_all(
         cursor,
         "SELECT score_link_token AS submission_token FROM evaluator_response_scores "
-        "WHERE cycle_id = %s AND target_id = %s ORDER BY score_link_token",
+        "WHERE cycle_id = %s AND target_id = %s",
         scope,
     )
     responses = defaultdict(Response, {
@@ -228,7 +229,7 @@ def compute_target_results(
             ],
         })
 
-    for token, response in sorted(valid.items()):
+    for token, response in valid.items():
         if (submission_link is not None and token != submission_link) or not response.score.weight:
             continue
         result["individual_responses"].append({
@@ -255,8 +256,7 @@ def compute_target_results(
             cursor,
             "SELECT cm.id, cm.submission_token, cm.question_id, q.prompt AS question, cm.comment_text, cm.status "
             "FROM comments cm JOIN questions q ON q.id = cm.question_id "
-            "WHERE cm.cycle_id = %s AND cm.target_id = %s AND q.survey_id = %s AND q.is_archived = 0 "
-            "ORDER BY q.sort_order, q.id, cm.comment_text",
+            "WHERE cm.cycle_id = %s AND cm.target_id = %s AND q.survey_id = %s AND q.is_archived = 0",
             (*scope, cycle["survey_id"]),
         ):
             token = ascii_text(row["submission_token"])
@@ -273,4 +273,7 @@ def compute_target_results(
                 "id": row["id"], "question_id": row["question_id"], "question": row["question"],
                 "body": body, "status": row["status"],
             })
+    random = SystemRandom()
+    random.shuffle(result["individual_responses"])
+    random.shuffle(result["comments"])
     return result

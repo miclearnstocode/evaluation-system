@@ -67,7 +67,11 @@ class ApiError(Exception):
 
 class SuppressSubmissionAccessLog(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        return "/api/evaluator/submit" not in record.getMessage()
+        message = record.getMessage()
+        return not any(path in message for path in (
+            "/api/evaluator/submit",
+            "/api/admin/submissions/review",
+        ))
 
 
 def _utcnow_naive() -> datetime:

@@ -49,4 +49,8 @@ venv/bin/pip install -r requirements.txt
 ~/restart-eval.sh
 
 
-MavreuJ5rSgBV8UwyWHz
+MavreuJ5rSgBV8UwyWHz shared password
+
+python -m backend.migrate_response_row_ids
+to generate the uuid
+

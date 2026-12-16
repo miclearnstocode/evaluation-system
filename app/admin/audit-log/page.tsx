@@ -7,9 +7,6 @@ type AuditEntry = {
   id: number;
   admin_email: string;
   action: string;
-  event_type: "score" | "access" | null;
-  evaluator_name: string | null;
-  evaluator_context: string | null;
   created_at: string;
 };
 
@@ -62,7 +59,7 @@ export default function AdminAuditLogPage() {
 
   const searchTerms = query.toLowerCase().replaceAll("_", " ").trim().split(/\s+/).filter(Boolean);
   const visibleItems = searchTerms.length === 0 ? items : items.filter(item => {
-    const text = [item.admin_email, item.action, item.evaluator_name, item.evaluator_context]
+    const text = [item.admin_email, item.action]
       .filter(Boolean).join(" ").toLowerCase().replaceAll("_", " ");
     return searchTerms.every(term => text.includes(term));
   });
@@ -75,7 +72,7 @@ export default function AdminAuditLogPage() {
           <div>
             <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Audit log</h1>
             <p className="mt-3 max-w-md text-sm leading-6 text-slate-100">
-              Review administrator activity, including evaluator response access changes.
+              Review administrator activity.
             </p>
           </div>
           {!loading && !error && (
@@ -136,17 +133,8 @@ export default function AdminAuditLogPage() {
                       <div className="flex flex-col items-start gap-1.5">
                         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${actionBadgeClass(item.action)}`}>
                           <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
-                          {item.evaluator_name
-                            ? item.event_type === "score"
-                              ? `Response ${item.action === "enable" ? "included in" : "excluded from"} score`
-                              : `Response access ${item.action === "enable" ? "enabled" : "disabled"}`
-                            : item.action.replaceAll("_", " ")}
+                          {item.action.replaceAll("_", " ")}
                         </span>
-                        {item.evaluator_name && (
-                          <span className="text-xs font-medium text-slate-700">
-                            {item.evaluator_name}{item.evaluator_context ? ` · ${item.evaluator_context}` : ""}
-                          </span>
-                        )}
                       </div>
                     </td>
                   </tr>

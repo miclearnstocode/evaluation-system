@@ -297,7 +297,7 @@ CREATE TABLE participation (
 );
 
 CREATE TABLE evaluator_response_scores (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
   response_id CHAR(36) NOT NULL UNIQUE,
   score_link_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
   cycle_id INT NOT NULL,
@@ -311,7 +311,7 @@ CREATE TABLE evaluator_response_scores (
 );
 
 CREATE TABLE evaluator_answers (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
   submission_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   response_id CHAR(36) NOT NULL,
   question_id INT NOT NULL,
@@ -320,12 +320,15 @@ CREATE TABLE evaluator_answers (
   KEY idx_answers_submission (submission_token),
   CONSTRAINT fk_answers_response
     FOREIGN KEY (response_id) REFERENCES evaluator_response_scores(response_id) ON DELETE CASCADE,
+  CONSTRAINT fk_answers_score_link
+    FOREIGN KEY (submission_token) REFERENCES evaluator_response_scores(score_link_token)
+    ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_answers_question
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 );
 
 CREATE TABLE comments (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
   submission_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   cycle_id INT NOT NULL,
   target_id INT NOT NULL,
@@ -338,6 +341,9 @@ CREATE TABLE comments (
     FOREIGN KEY (cycle_id) REFERENCES eval_cycles(id) ON DELETE CASCADE,
   CONSTRAINT fk_comments_target
     FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
+  CONSTRAINT fk_comments_score_link
+    FOREIGN KEY (submission_token) REFERENCES evaluator_response_scores(score_link_token)
+    ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_comments_question
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 );
