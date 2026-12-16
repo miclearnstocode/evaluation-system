@@ -1,6 +1,6 @@
 import bcrypt
-from secrets import token_urlsafe
-from flask import Blueprint
+from secrets import compare_digest, token_urlsafe
+from flask import Blueprint, redirect
 
 if __package__ and "." in __package__:
     from ..core import *
@@ -77,6 +77,13 @@ def _start_evaluator_session(user_id):
 
 @bp.get("/api/auth/google/config")
 def google_config():
+    flow = request.args.get("flow")
+    if flow not in {"login", "register", "report"}:
+        flow = "login"
+    destination = "report" if flow == "report" or request.args.get("next") == "report" else "evaluation"
+    session["google_flow"] = flow
+    session["google_destination"] = destination
+
     client_id = current_app.config["GOOGLE_CLIENT_ID"]
     if not client_id:
         return jsonify(client_id=None)
@@ -119,18 +126,17 @@ def _verify_google_credential(credential, client_id):
         raise ApiError("Google sign-in is temporarily unavailable.", 503) from None
 
 
-@bp.post("/api/auth/google")
-def google_sign_in():
+def _google_sign_in_result(credential):
     client_id = current_app.config["GOOGLE_CLIENT_ID"]
     if not client_id:
         raise ApiError("Google sign-in is unavailable.", 503)
-    credential = _json_body().get("credential")
     nonce = session.get("google_nonce")
     if not isinstance(credential, str) or not credential or not nonce:
         raise ApiError("Reload the page and try Google sign-in again.", 401)
     claims = _verify_google_credential(credential, client_id)
     if claims.get("nonce") != nonce:
         raise ApiError("Reload the page and try Google sign-in again.", 401)
+    session.pop("google_nonce", None)
     raw_email = claims.get("email")
     email = raw_email.strip().lower() if isinstance(raw_email, str) else ""
     subject = claims.get("sub")
@@ -176,9 +182,8 @@ def google_sign_in():
         if not user["active"] or user["role"] != "evaluator":
             raise ApiError("Google sign-in is available for active evaluator accounts.", 403)
         _start_evaluator_session(user["id"])
-        return jsonify(status="authenticated")
+        return {"status": "authenticated"}
 
-    session.pop("google_nonce", None)
     identity = {
         "sub": subject, "email": email,
         "first_name": claims.get("given_name", ""),
@@ -186,7 +191,63 @@ def google_sign_in():
         "expires": int(datetime.now(timezone.utc).timestamp()) + 600,
     }
     session["google_registration"] = identity
-    return jsonify(_google_registration_profile(identity))
+    return _google_registration_profile(identity)
+
+
+@bp.post("/api/auth/google")
+def google_sign_in():
+    return jsonify(_google_sign_in_result(_json_body().get("credential")))
+
+
+def _google_redirect_location(flow, destination, error=False):
+    if flow == "report":
+        path = "/report/"
+    elif flow == "register":
+        path = "/register/"
+    else:
+        path = "/"
+
+    query = []
+    if destination == "report" and path in {"/", "/register/"}:
+        query.append("next=report")
+    if error:
+        query.append("google_error=1")
+    return f"{path}?{'&'.join(query)}" if query else path
+
+
+@bp.post("/api/auth/google/redirect")
+def google_sign_in_redirect():
+    flow = session.get("google_flow")
+    if flow not in {"login", "register", "report"}:
+        flow = "login"
+    destination = session.get("google_destination")
+    if destination not in {"evaluation", "report"}:
+        destination = "evaluation"
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form
+    csrf_cookie = request.cookies.get("g_csrf_token")
+    csrf_body = payload.get("g_csrf_token")
+    if (
+        not isinstance(csrf_cookie, str)
+        or not isinstance(csrf_body, str)
+        or not compare_digest(csrf_cookie, csrf_body)
+    ):
+        return redirect(_google_redirect_location(flow, destination, error=True), code=303)
+
+    try:
+        result = _google_sign_in_result(payload.get("credential"))
+    except ApiError:
+        return redirect(_google_redirect_location(flow, destination, error=True), code=303)
+
+    if result.get("status") == "profile_required":
+        location = _google_redirect_location("register", destination)
+    elif flow == "report" or destination == "report":
+        location = "/report/"
+    else:
+        location = "/evaluation/"
+    return redirect(location, code=303)
 
 
 LOGIN_FAILURE_LIMIT = 5

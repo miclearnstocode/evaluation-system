@@ -34,6 +34,8 @@ In another terminal, configure the root `.env.development` and run `npm run dev`
 
 For production, build the frontend with the root `.env.production` and run Flask with `APP_ENV=production` so it loads `backend/.env.production`. The host at `https://gsu.capsu.edu.ph` must route `/api/*` to the Flask API. `NEXT_PUBLIC_API_BASE_URL` is included in the frontend build, so set it before building; do not put secrets in frontend environment files.
 
+The Google sign-in button uses redirect UX in Messenger and popup UX in other browsers. For the `https://evaluation.capsu.edu.ph` deployment, add `https://evaluation.capsu.edu.ph/api/auth/google/redirect` as an authorized redirect URI for the Google OAuth web client. The redirect endpoint validates Google Identity Services' `g_csrf_token` cookie/body pair before verifying the ID token.
+
 ## Bluehost cPanel static frontend
 
 Run `npm run build` from the repository root. Next.js writes the static site to `out/`. In cPanel File Manager, upload the **contents** of `out/` (including `_next/`) into the domain's document root, usually `public_html/`. The build uses trailing slashes so Apache can serve each route's `index.html`.

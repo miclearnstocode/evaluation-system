@@ -79,6 +79,62 @@ class GoogleSignInTests(unittest.TestCase):
         self.claims["nonce"] = "different"
         self.assertEqual(self.sign_in().status_code, 401)
 
+    def test_redirect_flow_rejects_mismatched_gis_csrf_tokens(self):
+        self.client.set_cookie("g_csrf_token", "cookie-token")
+        response = self.client.post("/api/auth/google/redirect", data={
+            "credential": "untrusted",
+            "g_csrf_token": "different-token",
+        })
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/?google_error=1")
+
+    def test_redirect_flow_returns_authenticated_user_to_report(self):
+        self.client.get("/api/auth/google/config?flow=report&next=report")
+        self.client.set_cookie("g_csrf_token", "csrf-token")
+
+        @contextmanager
+        def fake_connection(*args):
+            yield RegistrationConnection()
+
+        with patch("backend.routes.auth._verify_google_credential", return_value=self.claims), patch(
+            "backend.routes.auth.connection", fake_connection
+        ), patch(
+            "backend.routes.auth.fetch_one",
+            return_value={"id": 12, "role": "evaluator", "active": True},
+        ):
+            response = self.client.post("/api/auth/google/redirect", data={
+                "credential": "verified-by-mock",
+                "g_csrf_token": "csrf-token",
+            })
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/report/")
+        with self.client.session_transaction() as state:
+            self.assertEqual(state["user_id"], 12)
+
+    def test_redirect_flow_sends_new_account_to_registration(self):
+        self.client.get("/api/auth/google/config?flow=report&next=report")
+        self.client.set_cookie("g_csrf_token", "csrf-token")
+
+        @contextmanager
+        def fake_connection(*args):
+            yield RegistrationConnection()
+
+        with patch("backend.routes.auth._verify_google_credential", return_value=self.claims), patch(
+            "backend.routes.auth.connection", fake_connection
+        ), patch("backend.routes.auth.fetch_one", return_value=None):
+            response = self.client.post("/api/auth/google/redirect", data={
+                "credential": "verified-by-mock",
+                "g_csrf_token": "csrf-token",
+            })
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/register/?next=report")
+        resumed = self.client.get(
+            "/api/auth/google/config?resume_registration=1&flow=register&next=report"
+        ).get_json()
+        self.assertEqual(resumed["profile"]["email"], "leader@student.capsu.edu.ph")
+
 
 class RegistrationCursor:
     def __init__(self):
