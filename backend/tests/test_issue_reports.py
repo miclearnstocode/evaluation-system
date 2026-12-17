@@ -116,6 +116,24 @@ class IssueReportTests(TestCase):
                 self.assertEqual(client.patch(status_url, json={"status": "resolved"}).status_code, 403)
                 self.assertEqual(client.get("/api/issue-reports").get_json()["items"], [])
 
+    def test_submission_confirmation_diagnostics_are_accepted(self):
+        with TemporaryDirectory() as directory:
+            app = create_app({
+                "TESTING": True, "SECRET_KEY": "test",
+                "ISSUE_REPORT_DB": str(Path(directory) / "issue-reports.sqlite3"),
+            })
+            client = app.test_client()
+            response = client.post("/api/issue-reports/diagnostics", json={
+                "operation": "submission_confirmation",
+                "failure": "receipt_missing",
+            })
+            self.assertEqual(response.status_code, 204)
+
+            with patch("backend.core._current_user", return_value={"id": 1, "role": "admin"}):
+                issue = client.get("/api/admin/issue-reports").get_json()["items"][0]
+            self.assertEqual(issue["diagnostic_code"], "submission_confirmation:receipt_missing")
+            self.assertIn("receipt", issue["description"].lower())
+
 
     def test_backend_cause_and_snapshot_exclude_raw_error_text(self):
         from mysql.connector import ProgrammingError, errorcode
@@ -126,14 +144,21 @@ class IssueReportTests(TestCase):
                 "ISSUE_REPORT_DB": str(Path(directory) / "issue-reports.sqlite3"),
             })
             with app.app_context():
-                record_unexpected_diagnostic(
-                    "/api/evaluator/submit", "POST",
-                    ProgrammingError(msg="private diagnostic detail", errno=errorcode.ER_NO_SUCH_TABLE),
-                )
+                missing_table = ProgrammingError(msg="private diagnostic detail", errno=errorcode.ER_NO_SUCH_TABLE)
+                record_unexpected_diagnostic("/api/evaluator/submit", "POST", missing_table)
+                record_unexpected_diagnostic("/api/evaluator/submission-receipt", "POST", missing_table)
             with patch("backend.core._current_user", return_value={"id": 1, "role": "admin"}):
                 client = app.test_client()
-                issue = client.get("/api/admin/issue-reports").get_json()["items"][0]
+                issues = client.get("/api/admin/issue-reports").get_json()["items"]
+                issue = next(item for item in issues if item["diagnostic_code"].startswith("submission:"))
+                confirmation_issue = next(
+                    item for item in issues if item["diagnostic_code"].startswith("submission_confirmation:")
+                )
                 self.assertEqual(issue["description"], "A required database table is missing.")
+                self.assertEqual(
+                    confirmation_issue["diagnostic_code"],
+                    "submission_confirmation:database_schema_1146",
+                )
                 self.assertEqual(issue["has_image"], 1)
                 image = client.get(f"/api/admin/issue-reports/{issue['id']}/image")
                 self.assertEqual(image.mimetype, "image/svg+xml")

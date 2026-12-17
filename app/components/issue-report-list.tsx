@@ -73,7 +73,11 @@ export default function IssueReportList({ reports, onStatusChange }: {
                   {categoryLabels[report.category]} · <time dateTime={report.created_at}>{dateFormat.format(new Date(report.created_at))}</time>
                   {report.reporter_email && <> · {report.reporter_email}</>}
                   {" · "}{statusLabels[report.status ?? "open"]}
-                  {report.diagnostic_code && <> · Automatic · {report.occurrences ?? 1} {(report.occurrences ?? 1) === 1 ? "occurrence" : "occurrences"}</>}
+                  {report.diagnostic_code && (
+                    <> · <code className="wrap-anywhere font-mono">{report.diagnostic_code}</code>
+                      {" · "}{report.occurrences ?? 1} {(report.occurrences ?? 1) === 1 ? "occurrence" : "occurrences"}
+                    </>
+                  )}
                 </span>
               </summary>
               <div className="border-t border-slate-100 p-4">

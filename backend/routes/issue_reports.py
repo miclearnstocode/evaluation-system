@@ -32,6 +32,7 @@ DIAGNOSTIC_OPERATIONS = {
     "target_list": "Evaluation target list",
     "survey_load": "Evaluation form",
     "submission": "Evaluation submission",
+    "submission_confirmation": "Evaluation submission confirmation",
 }
 DIAGNOSTIC_FAILURES = {
     "connection": "The browser could not complete the request over the network.",
@@ -41,6 +42,9 @@ DIAGNOSTIC_FAILURES = {
     "gateway_unavailable": "The gateway returned HTTP 502. It could not obtain a valid backend response.",
     "service_unavailable": "The service returned HTTP 503. The exact backend cause may appear in a separate report.",
     "gateway_timeout": "The gateway returned HTTP 504 before the backend completed the request.",
+    "receipt_missing": "The backend did not confirm a saved submission after checking its receipt.",
+    "confirmation_unauthorized": "The browser could not access the submission confirmation endpoint.",
+    "confirmation_rejected": "The submission confirmation endpoint rejected the request.",
 }
 
 SERVER_CAUSES = {
@@ -209,6 +213,7 @@ def record_unexpected_diagnostic(path, method, error):
         ("GET", "/api/auth/google/config"): "google_sign_in",
         ("GET", "/api/evaluator/targets"): "target_list",
         ("POST", "/api/evaluator/submit"): "submission",
+        ("POST", "/api/evaluator/submission-receipt"): "submission_confirmation",
     }.get((method, path))
     if method == "GET" and path.startswith("/api/evaluator/targets/") and path.endswith("/form"):
         operation = "survey_load"

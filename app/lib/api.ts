@@ -78,6 +78,7 @@ function diagnosticOperation(path: string, method: string): DiagnosticOperation 
     if (route === "/api/auth/login") return "sign_in";
     if (route === "/api/auth/google") return "google_sign_in";
     if (route === "/api/evaluator/submit") return "submission";
+    if (route === "/api/evaluator/submission-receipt") return "submission_confirmation";
   }
   if (method === "GET") {
     if (route === "/api/auth/google/config") return "google_sign_in";

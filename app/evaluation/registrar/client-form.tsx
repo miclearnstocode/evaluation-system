@@ -4,7 +4,8 @@ import { evaluationDraftKey } from "../evaluation-draft";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { apiFetch, ApiRequestError } from "../../lib/api";
+import { apiFetch, apiUrl, ApiRequestError } from "../../lib/api";
+import { queueDiagnostic } from "../../lib/issue-diagnostics";
 import EvaluatorHeader from "../evaluator-header";
 import { useWalkthroughAction } from "../../components/walkthrough";
 import { groupEvaluationSections, type EvaluationModule as GroupedModule } from "../evaluation-modules";
@@ -111,6 +112,48 @@ function getSubmissionReceipt(cycleId: string | number, targetId: string | numbe
 
 function isConfirmedSubmission(result: unknown) {
   return typeof result === "object" && result !== null && "status" in result && result.status === "submitted";
+}
+
+const SUBMISSION_UNCONFIRMED_MESSAGE =
+  "We couldn't confirm whether your evaluation was received. Your answers are still on this page. Reconnect, then retry safely; the same request ID will be reused to prevent a duplicate submission.";
+
+class SubmissionUnconfirmedError extends Error {
+  constructor() {
+    super(SUBMISSION_UNCONFIRMED_MESSAGE);
+  }
+}
+
+function isRetryableReceiptError(error: unknown) {
+  if (error instanceof ApiRequestError) {
+    return error.status === 404 || error.status === 408 || error.status >= 500;
+  }
+  return error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError");
+}
+
+async function confirmSubmission(cycleId: string | number, targetId: string | number, requestId: string) {
+  let lastError: unknown = null;
+  for (const delay of [0, 1000, 2000]) {
+    if (delay) await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
+    try {
+      const receipt = await getSubmissionReceipt(cycleId, targetId, requestId);
+      if (isConfirmedSubmission(receipt)) return receipt;
+      lastError = null;
+    } catch (error) {
+      lastError = error;
+      if (error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 404) break;
+      if (!isRetryableReceiptError(error)) throw error;
+    }
+  }
+
+  const diagnosticsUrl = apiUrl("/api/issue-reports/diagnostics");
+  if (lastError instanceof ApiRequestError && [401, 403].includes(lastError.status)) {
+    queueDiagnostic(diagnosticsUrl, "submission_confirmation", "confirmation_unauthorized");
+  } else if (lastError instanceof ApiRequestError && lastError.status >= 400 && lastError.status < 500 && lastError.status !== 404) {
+    queueDiagnostic(diagnosticsUrl, "submission_confirmation", "confirmation_rejected");
+  } else if (!lastError || (lastError instanceof ApiRequestError && lastError.status === 404)) {
+    queueDiagnostic(diagnosticsUrl, "submission_confirmation", "receipt_missing");
+  }
+  throw new SubmissionUnconfirmedError();
 }
 
 type EvaluationDraft = {
@@ -231,6 +274,7 @@ export default function EvaluationForm({
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(Boolean(cycleId && targetId));
   const [submitting, setSubmitting] = useState(false);
+  const [submissionUnconfirmed, setSubmissionUnconfirmed] = useState(false);
   const [invalidQuestionId, setInvalidQuestionId] = useState<number>();
   const [draftKey, setDraftKey] = useState("");
   const pendingRequest = useRef<PendingSubmission | null>(null);
@@ -443,6 +487,7 @@ export default function EvaluationForm({
       }),
     );
     setError("");
+    setSubmissionUnconfirmed(false);
     setSubmitting(true);
     try {
       const key = pendingSubmissionKey(form.cycle_id, form.target_id);
@@ -477,17 +522,16 @@ export default function EvaluationForm({
       } catch (problem) {
         if (problem instanceof ApiRequestError && ![408, 409, 502, 503, 504].includes(problem.status)) throw problem;
         try {
-          result = await getSubmissionReceipt(form.cycle_id, form.target_id, pending.request_id);
-          if (!isConfirmedSubmission(result)) throw new Error("Missing submission receipt.");
-        } catch {
+          result = await confirmSubmission(form.cycle_id, form.target_id, pending.request_id);
+        } catch (confirmationError) {
+          if (!(confirmationError instanceof SubmissionUnconfirmedError)) throw confirmationError;
           if (problem instanceof ApiRequestError && problem.status === 409) throw problem;
-          if (problem instanceof ApiRequestError && problem.status === 503) {
-            throw new Error("The server could not confirm this submission. Your answers are still in this form. Try again shortly.");
-          }
-          throw new Error("Submission could not be confirmed. Your answers are still in this form. Reconnect and try again.");
+          setSubmissionUnconfirmed(true);
+          throw confirmationError;
         }
       }
       pendingRequest.current = null;
+      setSubmissionUnconfirmed(false);
       try {
         window.localStorage.removeItem(key);
       } catch {
@@ -1054,7 +1098,7 @@ export default function EvaluationForm({
               )}
 
               {error && invalidQuestionId === undefined && (
-                <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div role="alert" className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${submissionUnconfirmed ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-700"}`}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true">
                     <circle cx="12" cy="12" r="10" />
                     <line x1="12" y1="8" x2="12" y2="12" />
@@ -1090,7 +1134,7 @@ export default function EvaluationForm({
                       </>
                     ) : (
                       <>
-                        {hasNextModule ? "Next module" : "Submit evaluation"}
+                        {hasNextModule ? "Next module" : submissionUnconfirmed ? "Retry submission safely" : "Submit evaluation"}
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 transition group-hover:translate-x-0.5" aria-hidden="true">
                           <line x1="5" y1="12" x2="19" y2="12" />
                           <polyline points="12 5 19 12 12 19" />

@@ -1,5 +1,21 @@
-export type DiagnosticOperation = "sign_in" | "google_sign_in" | "target_list" | "survey_load" | "submission";
-type DiagnosticFailure = "connection" | "timeout" | "server" | "offline" | "gateway_unavailable" | "service_unavailable" | "gateway_timeout";
+export type DiagnosticOperation =
+  | "sign_in"
+  | "google_sign_in"
+  | "target_list"
+  | "survey_load"
+  | "submission"
+  | "submission_confirmation";
+type DiagnosticFailure =
+  | "connection"
+  | "timeout"
+  | "server"
+  | "offline"
+  | "gateway_unavailable"
+  | "service_unavailable"
+  | "gateway_timeout"
+  | "receipt_missing"
+  | "confirmation_unauthorized"
+  | "confirmation_rejected";
 
 const pending = new Set<string>();
 let sending = false;
