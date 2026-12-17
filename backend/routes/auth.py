@@ -415,6 +415,55 @@ def registration_options():
         supervisors=[],
     )
 
+ROSTER_CAMPUS_ROLES = {"teaching_faculty", "student_leader"}
+
+
+def _roster_campus(cursor, email):
+    return fetch_one(
+        cursor,
+        "SELECT u.first_name, u.last_name, u.staff_type, c.id AS campus_id, c.location_code "
+        "FROM users_counter u LEFT JOIN campuses c "
+        "ON TRIM(u.campus) IN (c.name, c.code, c.location_code) "
+        "AND u.status = 'Active' AND c.active = 1 AND c.id <> 28 "
+        "WHERE u.email = %s "
+        "LIMIT 1",
+        (email,),
+    )
+
+
+@bp.get("/api/auth/registration-campus")
+def registration_campus():
+    identity = _pending_google_registration()
+    if not identity:
+        raise ApiError("Sign in with Google to verify your registration campus.", 401)
+    with connection() as conn:
+        cursor = conn.cursor(dictionary=True)
+        try:
+            roster = _roster_campus(cursor, identity["email"].strip().lower())
+        finally:
+            cursor.close()
+    if roster is not None and roster["campus_id"] is None:
+        raise ApiError("Your roster record does not specify an active campus. Contact your administrator.", 409)
+    return jsonify(
+        location_code=roster["location_code"] if roster else None,
+        position_role="student_leader" if _roster_is_student(roster) else None,
+    )
+
+
+def _roster_is_student(roster):
+    return bool(roster and (roster.get("staff_type") or "").strip().casefold() == "student")
+
+
+def _roster_name_matches(roster, first_name, last_name):
+    def normalize_name(value):
+        return " ".join((value or "").casefold().split())
+
+    return (
+        normalize_name(roster["first_name"]) == normalize_name(first_name)
+        and normalize_name(roster["last_name"]) == normalize_name(last_name)
+    )
+
+
 @bp.post("/api/auth/register")
 def register():
     payload = _json_body()
@@ -477,10 +526,19 @@ def register():
             )
             if not campus:
                 raise ApiError("Select a valid campus or office location.")
-            if position_role == "student_leader" and campus["id"] == 28:
-                raise ApiError("Student Leaders must select a campus.")
-            if position_role == "teaching_faculty" and campus["id"] == 28:
-                raise ApiError("Teaching Faculty must select a campus.")
+            roster = _roster_campus(cursor, normalized_email)
+            if _roster_is_student(roster) and position_role != "student_leader":
+                raise ApiError("Your roster record requires the Student Leader position.")
+            if position_role in ROSTER_CAMPUS_ROLES:
+                if campus["id"] == 28:
+                    raise ApiError("Select a campus outside Central Office.")
+                if roster is not None:
+                    if roster["campus_id"] is None:
+                        raise ApiError("Your roster record does not specify an active campus. Contact your administrator.", 409)
+                    if not _roster_name_matches(roster, first_name, last_name):
+                        raise ApiError("Your email and name must match your active campus roster record.")
+                    if campus["id"] != roster["campus_id"]:
+                        raise ApiError("Select the campus listed in your official roster record.")
             if position_role == "director" and campus["id"] != 28:
                 raise ApiError("Directors must select Central Office.")
             if position_role == "vice_president" and campus["id"] != 28:

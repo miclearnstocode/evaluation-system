@@ -33,6 +33,7 @@ class GoogleSignInTests(unittest.TestCase):
 
     def test_new_google_account_registers_and_signs_in_without_password(self):
         db = RegistrationConnection()
+        db.db_cursor.roster.update(first_name="Student", last_name="Leader", staff_type="Student")
 
         @contextmanager
         def fake_connection(*args):
@@ -44,6 +45,15 @@ class GoogleSignInTests(unittest.TestCase):
             resumed = self.client.get("/api/auth/google/config?resume_registration=1").get_json()
             self.assertEqual(resumed["profile"]["email"], "leader@student.capsu.edu.ph")
             self.assertNotIn("sub", resumed["profile"])
+            campus = self.client.get("/api/auth/registration-campus")
+            self.assertEqual(campus.get_json(), {"location_code": "MAIN", "position_role": "student_leader"})
+            rejected = self.client.post("/api/auth/register", json={
+                "use_google": True,
+                "first_name": "Student", "last_name": "Leader",
+                "position_role": "non_teaching_staff", "location_code": "MAIN", "years_of_service": "1_5",
+            })
+            self.assertEqual(rejected.status_code, 400)
+            self.assertIn("requires the Student Leader position", rejected.get_json()["error"])
             result = self.client.post("/api/auth/register", json={
                 "use_google": True,
                 "email": "different@capsu.edu.ph",
@@ -143,6 +153,7 @@ class RegistrationCursor:
         self.batch_executed = []
         self.lastrowid = 0
         self.next_target_id = 100
+        self.roster = {"first_name": "Ada", "last_name": "Lovelace", "campus_id": 1, "location_code": "MAIN"}
 
     def execute(self, query, params=()):
         self.query = query
@@ -154,6 +165,8 @@ class RegistrationCursor:
             self.lastrowid = self.next_target_id
 
     def fetchone(self):
+        if "FROM users_counter" in self.query:
+            return self.roster
         if "FROM campuses" in self.query:
             return {"id": 1, "location_code": "MAIN", "is_central": 0, "active": 1}
         raise AssertionError(f"Unexpected query: {self.query}")
@@ -813,6 +826,48 @@ class RegistrationFlowTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("First and last name", response.get_json()["error"])
 
+    def test_roster_roles_reject_wrong_campus_and_name(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = RegistrationConnection()
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.routes.auth.connection", fake_connection):
+            for role in ("teaching_faculty", "student_leader"):
+                payload = {
+                    "email": "evaluator@capsu.edu.ph", "password": "secure-password-123",
+                    "first_name": "Ada", "last_name": "Lovelace", "position_role": role,
+                    "location_code": "MAIN", "years_of_service": "1_5",
+                }
+                connection.db_cursor.roster["campus_id"] = 25
+                response = app.test_client().post("/api/auth/register", json=payload)
+                self.assertIn("campus listed", response.get_json()["error"])
+                connection.db_cursor.roster["campus_id"] = 1
+                response = app.test_client().post("/api/auth/register", json={**payload, "last_name": "Different"})
+                self.assertIn("email and name", response.get_json()["error"])
+        self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
+
+    def test_unlisted_roster_roles_can_register_at_a_selected_campus(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        for role in ("teaching_faculty", "student_leader"):
+            with self.subTest(role=role):
+                connection = RegistrationConnection()
+                connection.db_cursor.roster = None
+
+                @contextmanager
+                def fake_connection(*args):
+                    yield connection
+
+                with patch("backend.routes.auth.connection", fake_connection):
+                    response = app.test_client().post("/api/auth/register", json={
+                        "email": "evaluator@capsu.edu.ph", "password": "secure-password-123",
+                        "first_name": "Ada", "last_name": "Lovelace", "position_role": role,
+                        "location_code": "MAIN", "years_of_service": "1_5",
+                    })
+                self.assertEqual(response.status_code, 201)
+
     def test_student_leader_registration_does_not_require_years_of_service(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = RegistrationConnection()
@@ -938,7 +993,9 @@ class RegistrationFlowTests(unittest.TestCase):
 
                 with patch("backend.routes.auth.connection", fake_connection), patch(
                     "backend.routes.auth.fetch_one", return_value={"id": campus_id, "is_central": 0}
-                ), patch("backend.routes.auth.fetch_all", side_effect=fake_fetch_all):
+                ), patch("backend.routes.auth._roster_campus", return_value={
+                    "first_name": "Ada", "last_name": "Lovelace", "campus_id": campus_id, "location_code": location,
+                }), patch("backend.routes.auth.fetch_all", side_effect=fake_fetch_all):
                     response = app.test_client().post("/api/auth/register", json={
                         "email": "leader@capsu.edu.ph",
                         "password": "secure-password-123",

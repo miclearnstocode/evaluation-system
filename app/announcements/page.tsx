@@ -117,14 +117,14 @@ export default function AnnouncementsPage() {
                   const image = file.kind === "qr" || file.media_type?.startsWith("image/")
                     || (!file.media_type && /\.(png|jpe?g|webp)$/i.test(file.filename));
                   return (
-                    <figure key={file.id} className="space-y-3 rounded-xl border border-slate-200 p-3">
+                    <figure key={file.id} className="space-y-3">
                       {image && (
-                        <a href={previewUrl} target="_blank" rel="noreferrer" className="block w-fit max-w-full"
+                        <a href={previewUrl} target="_blank" rel="noreferrer" className="mx-auto block w-fit max-w-full"
                           aria-label={file.kind === "qr" ? `Open QR code for ${selected.title}` : `Open image attachment for ${selected.title}`}>
                           <Image src={previewUrl} alt={file.kind === "qr" ? `QR code for ${selected.title}` : `Image attachment for ${selected.title}`}
-                            width={file.kind === "qr" ? 160 : 960} height={file.kind === "qr" ? 160 : 640}
+                            width={960} height={640}
                             loading="lazy" unoptimized
-                            className={file.kind === "qr" ? "size-40 max-w-full object-contain" : "h-auto max-h-96 w-auto max-w-full rounded-lg object-contain"} />
+                            className="h-auto max-h-[65dvh] w-auto max-w-full rounded-lg object-contain" />
                         </a>
                       )}
                       {pdf && (

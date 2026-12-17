@@ -221,7 +221,7 @@ class EvaluationTargetAccessTests(unittest.TestCase):
                 (1,'director',2,0,'Assigned','A',1),
                 (2,'director',2,0,'Unlisted','B',1),
                 (3,'office',2,0,'Member','CENTRAL_OFFICE_1',1),
-                (4,'campus_administrator',3,0,'Other campus','D',1),
+                (4,'satellite_college_director',3,0,'Other campus','D',1),
                 (5,'campus_administrator',2,0,'Home campus','E',1),
                 (6,'campus_administrator',4,0,'Inactive campus','F',1),
                 (7,'director',2,0,'Inactive target','G',0);
@@ -247,6 +247,14 @@ class EvaluationTargetAccessTests(unittest.TestCase):
             self.assertEqual([row["target_id"] for row in _eligible_targets(None, user, 5)], [5])
             self.assertEqual([row["target_id"] for row in _eligible_targets(None, {**user, "campus_id": 28})], [1, 3])
             self.assertEqual([row["target_id"] for row in _eligible_targets(None, {**user, "id": 8}, 3)], [3])
+            for role in ("teaching_faculty", "student_leader"):
+                db.executemany(
+                    "INSERT INTO evaluation_role_targets VALUES (?, ?, 'any', 'any', 0)",
+                    [(role, target_id) for target_id in (4, 5, 6)],
+                )
+                campus_user = {**user, "position_role": role}
+                self.assertEqual([row["target_id"] for row in _eligible_targets(None, campus_user)], [5])
+                self.assertEqual(_eligible_targets(None, campus_user, 4), [])
 
     def test_target_list_uses_matrix_results(self):
         with patch("backend.core._current_user", return_value=self.user), patch(

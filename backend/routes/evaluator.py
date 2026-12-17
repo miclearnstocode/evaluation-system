@@ -78,7 +78,14 @@ def _eligible_targets(cursor: Any, user: dict[str, Any], target_id: int | None =
         "AND (ert.access_condition IN ('any', 'member') "
         "OR (ert.access_condition = 'same_campus' AND tc.campus_id = %s AND c.active = 1))"
     )
-    params = (user.get("position_role"), campus_id, CENTRAL_OFFICE_CAMPUS_ID, campus_id)
+    role = user.get("position_role")
+    params = (role, campus_id, CENTRAL_OFFICE_CAMPUS_ID, campus_id)
+    if role in {"teaching_faculty", "student_leader"}:
+        query += (
+            " AND (tc.target_type NOT IN ('campus_administrator', 'satellite_college_director')"
+            " OR (tc.campus_id = %s AND c.active = 1))"
+        )
+        params += (campus_id,)
     if target_id is not None:
         query += " AND tc.id = %s"
         params += (target_id,)

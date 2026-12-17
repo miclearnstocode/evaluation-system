@@ -357,7 +357,7 @@ export default function LoginPage() {
                             {image && (
                               <a href={preview} target="_blank" rel="noreferrer"
                                 aria-label={file.kind === "qr" ? `Open full-size QR code for ${post.title}` : `Open full-size image attachment for ${post.title}`}
-                                className="grid min-h-40 place-items-center rounded-xl border border-slate-200 bg-white p-2">
+                                className="grid place-items-center">
                                 <Image src={preview} alt={file.kind === "qr" ? `QR code for ${post.title}` : `Image attachment for ${post.title}`} width={1200} height={800} unoptimized loading="lazy"
                                   className="h-auto max-h-[65dvh] w-full object-contain" />
                               </a>

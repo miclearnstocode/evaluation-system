@@ -89,11 +89,25 @@ export default function RegisterPage() {
   const [options, setOptions] = useState<RegistrationOptions | null>(null);
   const [optionsError, setOptionsError] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(true);
-  const [positionRole, setPositionRole] = useState("");
+  const [selectedPositionRole, setPositionRole] = useState("");
   const [selectedOfficeCodes, setSelectedOfficeCodes] = useState<string[]>([]);
   const [selectedLocationCode, setLocationCode] = useState("");
+  const [rosterCampus, setRosterCampus] = useState<{ email: string; code: string | null; role: "student_leader" | null } | null>(null);
+  const [rosterAttempt, setRosterAttempt] = useState(0);
+  const [rosterError, setRosterError] = useState("");
+  const rosterLocation = rosterCampus?.email === googleEmail ? rosterCampus : null;
+  const positionRole = rosterLocation?.role ?? selectedPositionRole;
+  const roleLocked = Boolean(rosterLocation?.role);
+  const checkingRoster = !rosterLocation && !rosterError;
+  const rosterRole = positionRole === "teaching_faculty" || positionRole === "student_leader";
   const centralOfficeCode = options?.locations.find(location => location.id === 28)?.code ?? "";
-  const locationCode = usesCentralOffice(positionRole) ? centralOfficeCode : selectedLocationCode;
+  const showRosterCampus = rosterRole || !positionRole;
+  const rosterCampusLocked = showRosterCampus && Boolean(rosterLocation?.code);
+  const waitingForRoster = rosterRole && !rosterLocation;
+  const locationCode = rosterCampusLocked ? rosterLocation?.code ?? ""
+    : !positionRole || waitingForRoster ? ""
+    : usesCentralOffice(positionRole) ? centralOfficeCode
+      : rosterRole && selectedLocationCode === centralOfficeCode ? "" : selectedLocationCode;
   const [yearsOfService, setYearsOfService] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -108,6 +122,25 @@ export default function RegisterPage() {
     setLastName(profile.last_name);
     setError("");
   }, []);
+
+  useEffect(() => {
+    if (!googleEmail) return;
+    const controller = new AbortController();
+    apiFetch<{ location_code: string | null; position_role: "student_leader" | null }>("/api/auth/registration-campus", { signal: controller.signal })
+      .then(({ location_code, position_role }) => {
+        if (!controller.signal.aborted) {
+          setRosterError("");
+          setRosterCampus({ email: googleEmail, code: location_code, role: position_role });
+        }
+      })
+      .catch((problem: unknown) => {
+        if (!controller.signal.aborted) {
+          setRosterCampus(null);
+          setRosterError(problem instanceof Error ? problem.message : "Your roster campus could not be loaded.");
+        }
+      });
+    return () => controller.abort();
+  }, [googleEmail, rosterAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -192,7 +225,7 @@ export default function RegisterPage() {
           first_name: firstName.trim(),
           last_name: lastName.trim(),
           position_role: positionRole,
-          office_unit_codes: selectedOfficeCodes,
+          office_unit_codes: isStudentLeader ? [] : selectedOfficeCodes,
           location_code: locationCode,
           years_of_service: isStudentLeader ? null : yearsOfService,
         }),
@@ -397,6 +430,7 @@ export default function RegisterPage() {
                         <select
                           id="position-role"
                           value={positionRole}
+                          disabled={roleLocked || checkingRoster}
                           onChange={(event) => {
                             setPositionRole(event.target.value);
                             retainAvailableOffices(event.target.value);
@@ -407,11 +441,12 @@ export default function RegisterPage() {
                           required
                           className={fieldClassName}
                         >
-                          <option value="">Choose your role</option>
-                          {options.position_roles.filter(option => !centralOfficeCode || locationCode !== centralOfficeCode || !["teaching_faculty", "student_leader"].includes(option.value)).map((option) => (
+                          <option value="">{checkingRoster ? "Checking official roster…" : "Choose your role"}</option>
+                          {options.position_roles.filter(option => (!roleLocked || option.value === positionRole) && (!centralOfficeCode || locationCode !== centralOfficeCode || !["teaching_faculty", "student_leader"].includes(option.value))).map((option) => (
                             <option key={option.value} value={option.value}>{option.label}</option>
                           ))}
                         </select>
+                        {roleLocked && <p className="mt-2 text-sm font-semibold text-teal-800">Position locked to Student Leader by your official roster.</p>}
                       </div>
 
                       <div>
@@ -420,7 +455,7 @@ export default function RegisterPage() {
                         </label>
                         <select
                           id="campus-location"
-                          disabled={usesCentralOffice(positionRole)}
+                          disabled={!positionRole || usesCentralOffice(positionRole) || rosterCampusLocked || waitingForRoster}
                           value={locationCode}
                           onChange={(event) => {
                             setLocationCode(event.target.value);
@@ -428,14 +463,25 @@ export default function RegisterPage() {
                           required
                           className={fieldClassName}
                         >
-                          <option value="">Choose your campus/location</option>
+                          <option value="">{!positionRole ? "Choose your role first" : waitingForRoster ? "Waiting for roster campus" : "Choose your campus/location"}</option>
                           {options.locations.filter(location =>
                             (!usesCentralOffice(positionRole) || location.id === 28) &&
-                            (!["teaching_faculty", "student_leader"].includes(positionRole) || location.id !== 28),
+                            (!rosterRole || location.id !== 28) &&
+                            (!rosterCampusLocked || location.code === rosterLocation?.code),
                           ).map((location) => (
                             <option key={location.code} value={location.code}>{getTargetLocationLabel(location.name, location.id === 28)}</option>
                           ))}
                         </select>
+                        {showRosterCampus && rosterError && (
+                          <p className="mt-2 text-sm text-red-700" role="alert">
+                            {rosterError}{" "}
+                            <button type="button" className="font-semibold underline"
+                              onClick={() => { setRosterError(""); setRosterAttempt((attempt) => attempt + 1); }}>Try again</button>
+                          </p>
+                        )}
+                        {rosterCampusLocked && <p className="mt-2 text-sm font-semibold text-teal-800">Campus locked to your official roster.</p>}
+                        {showRosterCampus && !rosterError && !rosterLocation && <p className="mt-2 text-sm text-slate-600" role="status">Checking your roster campus…</p>}
+                        {rosterRole && rosterLocation?.code === null && <p className="mt-2 text-sm text-slate-600">Select the campus where you belong.</p>}
                       </div>
 
                       {!isStudentLeader && (
