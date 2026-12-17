@@ -1,3 +1,5 @@
+import { flushDiagnostics, queueDiagnostic, type DiagnosticOperation } from "./issue-diagnostics";
+
 type ApiResponse = {
   error?: string;
 };
@@ -70,6 +72,24 @@ function waitForRetry(delay: number, signal?: AbortSignal | null) {
   });
 }
 
+function diagnosticOperation(path: string, method: string): DiagnosticOperation | undefined {
+  const route = path.split("?")[0];
+  if (method === "POST") {
+    if (route === "/api/auth/login") return "sign_in";
+    if (route === "/api/auth/google") return "google_sign_in";
+    if (route === "/api/evaluator/submit") return "submission";
+  }
+  if (method === "GET") {
+    if (route === "/api/auth/google/config") return "google_sign_in";
+    if (route === "/api/evaluator/targets") return "target_list";
+    if (/^\/api\/evaluator\/targets\/\d+\/form$/.test(route)) return "survey_load";
+  }
+}
+
+export function reportGoogleLoadFailure() {
+  queueDiagnostic(apiUrl("/api/issue-reports/diagnostics"), "google_sign_in", "connection");
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const readOnly = method === "GET" || method === "HEAD";
@@ -78,6 +98,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const budget = canRetry ? AbortSignal.timeout(20000) : undefined;
   const signal = budget && init.signal ? AbortSignal.any([init.signal, budget]) : budget ?? init.signal;
   let retries = 0;
+  const diagnosticsUrl = apiUrl("/api/issue-reports/diagnostics");
+  void flushDiagnostics(diagnosticsUrl);
 
   try {
     while (true) {
@@ -121,12 +143,30 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
             : "The connection was interrupted before we could confirm the result. Check whether your change was saved before trying again.");
         }
         progress?.markSlow();
-        if (retries === 3) throw new Error("The request could not be loaded. Check your connection and try again.");
+        if (retries === 3) {
+          const message = "The request could not be loaded. Check your connection and try again.";
+          throw error instanceof ApiRequestError ? new ApiRequestError(message, error.status) : new Error(message);
+        }
         await waitForRetry(1000 * 2 ** retries, signal);
         retries++;
       }
     }
   } catch (error) {
+    const operation = diagnosticOperation(path, method);
+    if (operation && (!init.signal?.aborted || init.signal.reason?.name === "TimeoutError")) {
+      if (signal?.reason?.name === "TimeoutError" || (error instanceof ApiRequestError && error.status === 408)) {
+        queueDiagnostic(diagnosticsUrl, operation, "timeout");
+      } else if (error instanceof ApiRequestError) {
+        if (error.status >= 500) {
+          const cause = error.status === 502 ? "gateway_unavailable"
+            : error.status === 503 ? "service_unavailable"
+              : error.status === 504 ? "gateway_timeout" : "server";
+          queueDiagnostic(diagnosticsUrl, operation, cause);
+        }
+      } else if (!signal?.aborted) {
+        queueDiagnostic(diagnosticsUrl, operation, navigator.onLine ? "connection" : "offline");
+      }
+    }
     if (budget?.aborted && !init.signal?.aborted) {
       throw new Error("The request took too long. Check your connection and try again.");
     }

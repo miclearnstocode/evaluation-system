@@ -13,7 +13,7 @@ if __package__:
     from .response_crypto import response_key
     from .routes.admin import bp as admin_bp
     from .routes.announcements import bp as announcements_bp
-    from .routes.issue_reports import bp as issue_reports_bp
+    from .routes.issue_reports import bp as issue_reports_bp, record_unexpected_diagnostic
     from .routes.auth import bp as auth_bp
     from .routes.evaluator import bp as evaluator_bp
 else:
@@ -21,7 +21,7 @@ else:
     from response_crypto import response_key
     from routes.admin import bp as admin_bp
     from routes.announcements import bp as announcements_bp
-    from routes.issue_reports import bp as issue_reports_bp
+    from routes.issue_reports import bp as issue_reports_bp, record_unexpected_diagnostic
     from routes.auth import bp as auth_bp
     from routes.evaluator import bp as evaluator_bp
 
@@ -42,6 +42,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         ],
         COOKIE_SECURE=os.getenv("COOKIE_SECURE", "0") == "1",
         MAX_CONTENT_LENGTH=64 * 1024,
+        WEB_PUSH_PUBLIC_KEY=os.getenv("WEB_PUSH_PUBLIC_KEY", ""),
+        WEB_PUSH_PRIVATE_KEY=os.getenv("WEB_PUSH_PRIVATE_KEY", ""),
+        WEB_PUSH_SUBJECT=os.getenv("WEB_PUSH_SUBJECT", ""),
         ISSUE_REPORT_DB=os.getenv("ISSUE_REPORT_DB") or str(Path(__file__).resolve().parent / "instance" / "issue-reports.sqlite3"),
         DB_FACTORY=_connect,
         TESTING=False,
@@ -111,6 +114,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(error: Exception):
+        record_unexpected_diagnostic(request.path, request.method, error)
         if request.path == "/api/evaluator/submit":
             app.logger.error(
                 "Evaluation submission failed: exception=%s database_errno=%s sqlstate=%s",

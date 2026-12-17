@@ -11,6 +11,9 @@ const categoryLabels = {
   recommendation: "Recommendation",
 };
 
+const statusLabels = { open: "Open", investigating: "Investigating", resolved: "Resolved" };
+export type IssueStatus = keyof typeof statusLabels;
+
 export type IssueReport = {
   id: number;
   title: string;
@@ -19,16 +22,38 @@ export type IssueReport = {
   created_at: string;
   reporter_email?: string;
   has_image?: 0 | 1;
+  status?: IssueStatus;
+  diagnostic_code?: string | null;
+  occurrences?: number | null;
+  last_seen?: string | null;
 };
 
 const dateFormat = new Intl.DateTimeFormat("en-PH", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila",
 });
 
-export default function IssueReportList({ reports }: { reports: IssueReport[] }) {
+export default function IssueReportList({ reports, onStatusChange }: {
+  reports: IssueReport[];
+  onStatusChange: (id: number, status: IssueStatus) => Promise<void>;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<IssueReport | null>(null);
   const [imageStatus, setImageStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [pending, setPending] = useState<Record<number, boolean>>({});
+  const [statusErrors, setStatusErrors] = useState<Record<number, string>>({});
+
+  async function changeStatus(id: number, status: IssueStatus) {
+    setPending((current) => ({ ...current, [id]: true }));
+    setStatusErrors((current) => ({ ...current, [id]: "" }));
+    try {
+      await onStatusChange(id, status);
+    } catch (error) {
+      setStatusErrors((current) => ({ ...current, [id]: error instanceof Error ? error.message : "Status could not be updated." }));
+    } finally {
+      setPending((current) => ({ ...current, [id]: false }));
+    }
+  }
+
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -47,14 +72,30 @@ export default function IssueReportList({ reports }: { reports: IssueReport[] })
                 <span className="mt-1 block text-xs font-normal text-slate-600">
                   {categoryLabels[report.category]} · <time dateTime={report.created_at}>{dateFormat.format(new Date(report.created_at))}</time>
                   {report.reporter_email && <> · {report.reporter_email}</>}
+                  {" · "}{statusLabels[report.status ?? "open"]}
+                  {report.diagnostic_code && <> · Automatic · {report.occurrences ?? 1} {(report.occurrences ?? 1) === 1 ? "occurrence" : "occurrences"}</>}
                 </span>
               </summary>
               <div className="border-t border-slate-100 p-4">
                 <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-6 text-slate-700">{report.description}</p>
+                {report.last_seen && (
+                  <p className="mt-2 text-xs text-slate-600">Last seen <time dateTime={report.last_seen}>
+                    {dateFormat.format(new Date(report.last_seen))}
+                  </time></p>
+                )}
+                <label className="mt-3 flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+                  Status
+                  <select value={report.status ?? "open"} disabled={pending[report.id]}
+                    onChange={(event) => void changeStatus(report.id, event.target.value as IssueStatus)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                    {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                {statusErrors[report.id] && <p role="alert" className="mt-2 text-sm text-red-800">{statusErrors[report.id]}</p>}
                 {!!report.has_image && (
                   <button type="button" aria-haspopup="dialog" onClick={() => { setImageStatus("loading"); setSelected(report); }}
                     className="mt-3 inline-block text-sm font-semibold text-teal-800 underline">
-                    Open attached image
+                    {report.diagnostic_code ? "Open diagnostic snapshot" : "Open attached image"}
                   </button>
                 )}
               </div>

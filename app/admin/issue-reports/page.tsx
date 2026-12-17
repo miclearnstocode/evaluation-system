@@ -2,7 +2,7 @@
 
 import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { useEffect, useState } from "react";
-import IssueReportList, { type IssueReport } from "../../components/issue-report-list";
+import IssueReportList, { type IssueReport, type IssueStatus } from "../../components/issue-report-list";
 import { apiFetch } from "../../lib/api";
 
 type ReportsPage = { items: IssueReport[]; total: number; page: number; page_count: number };
@@ -42,6 +42,17 @@ export default function AdminIssueReportsPage() {
       });
     return () => controller.abort();
   }, [invalidRange, key, query]);
+
+  async function updateStatus(id: number, status: IssueStatus) {
+    const updated = await apiFetch<{ status: IssueStatus }>(`/api/admin/issue-reports/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+    setLoad((current) => current && "data" in current
+      ? { ...current, data: { ...current.data, items: current.data.items.map((report) =>
+          report.id === id ? { ...report, status: updated.status } : report) } }
+      : current);
+  }
 
   return (
     <section aria-labelledby="issue-reports-title" className="mx-auto max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -85,7 +96,7 @@ export default function AdminIssueReportsPage() {
             </div>
           ) : !reports ? <AdminLoadingSkeleton label="Loading issue reports…" className="p-4" />
             : reports.total === 0 && (from || to) ? <p role="status" className="text-sm text-slate-600">No reports match these dates.</p>
-              : <IssueReportList reports={reports.items} />}
+              : <IssueReportList reports={reports.items} onStatusChange={updateStatus} />}
       </div>
 
       {reports && reports.total > 0 && (

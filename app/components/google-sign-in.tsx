@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ApiRequestError, apiFetch, apiUrl, signInRequest } from "../lib/api";
+import { ApiRequestError, apiFetch, apiUrl, reportGoogleLoadFailure, signInRequest } from "../lib/api";
 
 type GoogleConfig = { client_id: string; nonce: string };
 export type GoogleProfile = {
@@ -107,6 +107,7 @@ export default function GoogleSignIn({ onProfile, onAuthenticated, resumeRegistr
       script.onload = null;
       script.onerror = null;
       script.remove();
+      reportGoogleLoadFailure();
       setGoogleError("Google sign-in could not load. Check your connection and try again.");
     };
     const timeout = setTimeout(fail, 15000);

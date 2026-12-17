@@ -1,5 +1,6 @@
 "use client";
 
+import AdminIssueNotifications from "../components/admin-issue-notifications";
 import AdminLoadingSkeleton from "../components/admin-loading-skeleton";
 import Link from "next/link";
 import Image from "next/image";
@@ -240,6 +241,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
                 </div>
               </div>
               <div className="flex min-w-0 shrink-0 items-center gap-3">
+                {audience === "admin" && <AdminIssueNotifications />}
                 <div className="hidden min-w-0 items-center gap-2 rounded-full bg-slate-100 py-1 pr-3 pl-1 sm:flex">
                   <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-teal-100 text-sm font-bold text-teal-900 uppercase">
                     {user.email[0]}
