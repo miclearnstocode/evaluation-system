@@ -10,7 +10,7 @@ import LegalModal, { LegalDocument } from "./components/legal-modal";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, apiUrl, signInRequest } from "./lib/api";
 
-import { announcementCategories, type Announcement } from "./lib/announcements";
+import { announcementCategories, deduplicateAnnouncementFiles, type Announcement } from "./lib/announcements";
 
 const updateDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "UTC" });
 
@@ -334,46 +334,46 @@ export default function LoginPage() {
           </header>
           <div role="region" aria-label="Update details" tabIndex={0}
             className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain bg-slate-50 p-5 focus-visible:outline-2 focus-visible:outline-teal-700 sm:p-8">
-            {updates.map((post) => (
-              <article key={post.id} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                  <span className="rounded-full bg-teal-50 px-3 py-1 font-semibold text-teal-900">{announcementCategories[post.category]}</span>
-                  {post.announcement_date && <time dateTime={post.announcement_date}>{updateDate.format(new Date(post.announcement_date))}</time>}
-                </div>
-                <h3 className="mt-3 wrap-anywhere text-xl font-bold text-capsu-deep-blue">{post.title}</h3>
-                <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-sm leading-7 text-slate-700">{post.body}</p>
-                {post.files.length > 0 && (
-                  <div className="mt-5 space-y-4 border-t border-slate-200 pt-4">
-                    {post.files.map((file) => {
-                      const url = apiUrl(`/api/announcements/files/${file.id}`);
-                      const preview = `${url}?preview=1`;
-                      const pdf = file.media_type === "application/pdf" || (!file.media_type && /\.pdf$/i.test(file.filename));
-                      const image = file.kind === "qr" || file.media_type?.startsWith("image/")
-                        || (!file.media_type && /\.(png|jpe?g|webp)$/i.test(file.filename));
-                      return (
-                        <figure key={file.id} className="space-y-3">
-                          <figcaption className="wrap-anywhere text-sm font-semibold text-capsu-deep-blue">{file.filename}</figcaption>
-                          {image && (
-                            <a href={preview} target="_blank" rel="noreferrer" aria-label={`Open full-size image ${file.filename}`}
-                              className="grid min-h-40 place-items-center rounded-xl border border-slate-200 bg-white p-2">
-                              <Image src={preview} alt={file.filename} width={1200} height={800} unoptimized loading="lazy"
-                                className="h-auto max-h-[65dvh] w-full object-contain" />
-                            </a>
-                          )}
-                          {pdf && (
-                            <iframe src={preview} title={`PDF preview of ${file.filename}`} loading="lazy"
-                              className="h-[65dvh] min-h-80 w-full rounded-xl border border-slate-200 bg-slate-50" />
-                          )}
-                          <a href={file.kind === "qr" ? preview : url} className="inline-block text-sm font-semibold text-capsu-blue underline">
-                            {file.kind === "qr" ? "Open QR image" : "Download attachment"}
-                          </a>
-                        </figure>
-                      );
-                    })}
+            {updates.map((post) => {
+              const files = deduplicateAnnouncementFiles(post.files);
+              return (
+                <article key={post.id} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                    <span className="rounded-full bg-teal-50 px-3 py-1 font-semibold text-teal-900">{announcementCategories[post.category]}</span>
+                    {post.announcement_date && <time dateTime={post.announcement_date}>{updateDate.format(new Date(post.announcement_date))}</time>}
                   </div>
-                )}
-              </article>
-            ))}
+                  <h3 className="mt-3 wrap-anywhere text-xl font-bold text-capsu-deep-blue">{post.title}</h3>
+                  <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-sm leading-7 text-slate-700">{post.body}</p>
+                  {files.length > 0 && (
+                    <div className="mt-5 space-y-4 border-t border-slate-200 pt-4">
+                      {files.map((file) => {
+                        const url = apiUrl(`/api/announcements/files/${file.id}`);
+                        const preview = `${url}?preview=1`;
+                        const pdf = file.media_type === "application/pdf" || (!file.media_type && /\.pdf$/i.test(file.filename));
+                        const image = file.kind === "qr" || file.media_type?.startsWith("image/")
+                          || (!file.media_type && /\.(png|jpe?g|webp)$/i.test(file.filename));
+                        return (
+                          <figure key={file.id} className="space-y-3">
+                            {image && (
+                              <a href={preview} target="_blank" rel="noreferrer"
+                                aria-label={file.kind === "qr" ? `Open full-size QR code for ${post.title}` : `Open full-size image attachment for ${post.title}`}
+                                className="grid min-h-40 place-items-center rounded-xl border border-slate-200 bg-white p-2">
+                                <Image src={preview} alt={file.kind === "qr" ? `QR code for ${post.title}` : `Image attachment for ${post.title}`} width={1200} height={800} unoptimized loading="lazy"
+                                  className="h-auto max-h-[65dvh] w-full object-contain" />
+                              </a>
+                            )}
+                            {pdf && (
+                              <iframe src={preview} title={`PDF attachment for ${post.title}`} loading="lazy"
+                                className="h-[65dvh] min-h-80 w-full rounded-xl border border-slate-200 bg-slate-50" />
+                            )}
+                          </figure>
+                        );
+                      })}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
           <footer className="flex shrink-0 justify-end border-t border-slate-200 px-5 py-4 sm:px-8">
             <Link href="/announcements/" onClick={() => updatesDialog.current?.close()}

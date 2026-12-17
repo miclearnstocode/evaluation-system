@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import PublicHeader from "../components/public-header";
 import AuthBuilding from "../components/auth-building";
-import { announcementCategories, type Announcement } from "../lib/announcements";
+import { announcementCategories, deduplicateAnnouncementFiles, type Announcement } from "../lib/announcements";
 import { apiFetch, apiUrl } from "../lib/api";
 
 const dates = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "UTC" });
@@ -36,6 +36,7 @@ export default function AnnouncementsPage() {
   }, [loadAttempt]);
 
   const visiblePosts = posts?.filter(post => category === "all" || post.category === category);
+  const selectedFiles = selected ? deduplicateAnnouncementFiles(selected.files) : [];
 
   return (
     <main className="relative isolate min-h-screen bg-linear-to-br from-slate-50 via-white to-teal-50/40 text-slate-900">
@@ -66,24 +67,31 @@ export default function AnnouncementsPage() {
               )}
               {visiblePosts?.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">No announcements in this category yet.</p>}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visiblePosts?.map(post => (
-                  <article key={post.id} className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-teal-600 bg-white p-5 shadow-sm transition hover:border-teal-400 hover:shadow-md focus-within:ring-2 focus-within:ring-teal-600">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="rounded-full bg-teal-50 px-2.5 py-1 font-semibold text-teal-900">{announcementCategories[post.category]}</span>
-                      {post.announcement_date && <time dateTime={post.announcement_date} className="text-slate-600">{dates.format(new Date(post.announcement_date))}</time>}
-                    </div>
-                    <h2 className="mt-3 line-clamp-2 wrap-anywhere text-lg font-bold tracking-tight text-[#0C356A]">{post.title}</h2>
-                    <p className="mt-2 line-clamp-3 wrap-anywhere text-sm leading-6 text-slate-700">{post.body}</p>
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-5 text-sm">
-                      <button type="button" aria-haspopup="dialog" aria-label={`Read announcement: ${post.title}`}
-                        onClick={() => setSelected(post)}
-                        className="font-semibold text-teal-800 after:absolute after:inset-0 focus-visible:outline-none group-hover:underline">
-                        Read announcement <span aria-hidden="true">→</span>
-                      </button>
-                      {post.files.length > 0 && <span className="text-xs text-slate-600">{post.files.length} {post.files.length === 1 ? "file" : "files"}</span>}
-                    </div>
-                  </article>
-                ))}
+                {visiblePosts?.map(post => {
+                  const fileCount = deduplicateAnnouncementFiles(post.files).length;
+                  return (
+                    <article key={post.id} className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-teal-600 bg-white p-5 shadow-sm transition hover:border-teal-400 hover:shadow-md focus-within:ring-2 focus-within:ring-teal-600">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="rounded-full bg-teal-50 px-2.5 py-1 font-semibold text-teal-900">{announcementCategories[post.category]}</span>
+                        {post.announcement_date && <time dateTime={post.announcement_date} className="text-slate-600">{dates.format(new Date(post.announcement_date))}</time>}
+                      </div>
+                      <h2 className="mt-3 line-clamp-2 wrap-anywhere text-lg font-bold tracking-tight text-[#0C356A]">{post.title}</h2>
+                      <p className="mt-2 line-clamp-3 wrap-anywhere text-sm leading-6 text-slate-700">{post.body}</p>
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-5 text-sm">
+                        <button type="button" aria-haspopup="dialog" aria-label={`Read announcement: ${post.title}`}
+                          onClick={() => setSelected(post)}
+                          className="font-semibold text-teal-800 after:absolute after:inset-0 focus-visible:outline-none group-hover:underline">
+                          Read announcement <span aria-hidden="true">→</span>
+                        </button>
+                        {fileCount > 0 && (
+                          <span className="text-xs text-slate-600">
+                            {fileCount} {fileCount === 1 ? "file" : "files"}
+                          </span>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </>}
       </div>
@@ -100,9 +108,9 @@ export default function AnnouncementsPage() {
             </div>
             <h2 id="announcement-detail-title" className="mt-3 wrap-anywhere text-2xl font-bold tracking-tight text-[#0C356A] sm:text-3xl">{selected.title}</h2>
             <p className="mt-4 wrap-anywhere whitespace-pre-wrap text-sm leading-7 text-slate-700">{selected.body}</p>
-            {selected.files.length > 0 && (
+            {selectedFiles.length > 0 && (
               <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
-                {selected.files.map(file => {
+                {selectedFiles.map(file => {
                   const url = apiUrl(`/api/announcements/files/${file.id}`);
                   const previewUrl = `${url}?preview=1`;
                   const pdf = file.media_type === "application/pdf" || (!file.media_type && /\.pdf$/i.test(file.filename));
@@ -110,24 +118,18 @@ export default function AnnouncementsPage() {
                     || (!file.media_type && /\.(png|jpe?g|webp)$/i.test(file.filename));
                   return (
                     <figure key={file.id} className="space-y-3 rounded-xl border border-slate-200 p-3">
-                      <figcaption className="wrap-anywhere text-sm font-semibold text-slate-700">{file.filename}</figcaption>
                       {image && (
                         <a href={previewUrl} target="_blank" rel="noreferrer" className="block w-fit max-w-full"
-                          aria-label={`Open image ${file.filename}`}>
-                          <Image src={previewUrl} alt={file.kind === "qr" ? `QR code for ${selected.title}` : file.filename}
+                          aria-label={file.kind === "qr" ? `Open QR code for ${selected.title}` : `Open image attachment for ${selected.title}`}>
+                          <Image src={previewUrl} alt={file.kind === "qr" ? `QR code for ${selected.title}` : `Image attachment for ${selected.title}`}
                             width={file.kind === "qr" ? 160 : 960} height={file.kind === "qr" ? 160 : 640}
                             loading="lazy" unoptimized
                             className={file.kind === "qr" ? "size-40 max-w-full object-contain" : "h-auto max-h-96 w-auto max-w-full rounded-lg object-contain"} />
                         </a>
                       )}
                       {pdf && (
-                        <iframe src={previewUrl} title={`PDF preview of ${file.filename}`} loading="lazy"
+                        <iframe src={previewUrl} title={`PDF attachment for ${selected.title}`} loading="lazy"
                           className="h-[min(55dvh,32rem)] w-full rounded-lg border border-slate-200 bg-slate-50" />
-                      )}
-                      {file.kind !== "qr" && (
-                        <a href={url} className="inline-block max-w-full wrap-anywhere rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-100">
-                          Download {file.filename}
-                        </a>
                       )}
                     </figure>
                   );
