@@ -13,6 +13,11 @@ const categoryLabels = {
 
 const statusLabels = { open: "Open", investigating: "Investigating", resolved: "Resolved" };
 export type IssueStatus = keyof typeof statusLabels;
+const statusColors: Record<IssueStatus, { badge: string; select: string }> = {
+  open: { badge: "bg-amber-50 text-amber-900 ring-amber-200", select: "border-amber-200 bg-amber-50 text-amber-900" },
+  investigating: { badge: "bg-slate-100 text-slate-700 ring-slate-200", select: "border-slate-300 bg-slate-100 text-slate-700" },
+  resolved: { badge: "bg-teal-50 text-teal-900 ring-teal-200", select: "border-teal-200 bg-teal-50 text-teal-900" },
+};
 
 export type IssueReport = {
   id: number;
@@ -72,7 +77,11 @@ export default function IssueReportList({ reports, onStatusChange }: {
                 <span className="mt-1 block text-xs font-normal text-slate-600">
                   {categoryLabels[report.category]} · <time dateTime={report.created_at}>{dateFormat.format(new Date(report.created_at))}</time>
                   {report.reporter_email && <> · {report.reporter_email}</>}
-                  {" · "}{statusLabels[report.status ?? "open"]}
+                  {" · "}
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset ${statusColors[report.status ?? "open"].badge}`}>
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                    {statusLabels[report.status ?? "open"]}
+                  </span>
                   {report.diagnostic_code && (
                     <> · <code className="wrap-anywhere font-mono">{report.diagnostic_code}</code>
                       {" · "}{report.occurrences ?? 1} {(report.occurrences ?? 1) === 1 ? "occurrence" : "occurrences"}
@@ -91,7 +100,7 @@ export default function IssueReportList({ reports, onStatusChange }: {
                   Status
                   <select value={report.status ?? "open"} disabled={pending[report.id]}
                     onChange={(event) => void changeStatus(report.id, event.target.value as IssueStatus)}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                    className={`rounded-lg border px-3 py-2 text-sm ${statusColors[report.status ?? "open"].select}`}>
                     {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
