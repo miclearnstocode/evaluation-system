@@ -1,3 +1,4 @@
+import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime
 from io import BytesIO
@@ -34,6 +35,58 @@ class AnnouncementTests(TestCase):
             self.assertEqual(self.client.get("/api/announcements/files/8").status_code, 404)
             self.assertIn("a.published_at IS NOT NULL", self.cursor.execute.call_args.args[0])
 
+    def test_public_pdf_preview_is_inline_and_default_download_is_preserved(self):
+        self.cursor.fetchone.return_value = {
+            "filename": "guide.pdf", "media_type": "application/pdf",
+            "kind": "attachment", "content": b"%PDF-1.7",
+        }
+        with patch("backend.routes.announcements.connection", self.connection):
+            preview = self.client.get("/api/announcements/files/5?preview=1")
+            download = self.client.get("/api/announcements/files/5")
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.mimetype, "application/pdf")
+        self.assertTrue(preview.headers["Content-Disposition"].startswith("inline"))
+        self.assertTrue(download.headers["Content-Disposition"].startswith("attachment"))
+
+    def test_update_popup_returns_one_published_post_per_category(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.row_factory = sqlite3.Row
+            db.create_function("OCTET_LENGTH", 1, len)
+            db.executescript("""
+                CREATE TABLE announcements (id INT, title TEXT, category TEXT, body TEXT,
+                    published_at TEXT, announcement_date TEXT);
+                INSERT INTO announcements VALUES
+                    (1, 'Previous system', 'system_update', 'Text', '2026-12-10', NULL),
+                    (2, 'Latest system', 'system_update', 'Text', '2026-12-12', NULL),
+                    (3, 'Feature', 'feature_update', 'Text', '2026-12-09', NULL),
+                    (4, 'News', 'news', 'Text', '2026-12-13', NULL),
+                    (5, 'Draft feature', 'feature_update', 'Text', NULL, NULL);
+                CREATE TABLE announcement_files (id INT, announcement_id INT, kind TEXT, filename TEXT, media_type TEXT, content BLOB);
+                INSERT INTO announcement_files VALUES
+                    (7, 2, 'attachment', 'guide.pdf', 'application/pdf', X'01'),
+                    (8, 5, 'attachment', 'private.pdf', 'application/pdf', X'01');
+            """)
+
+            def fetch_updates(_cursor, query, params=()):
+                if params:
+                    return [dict(row) for row in db.execute(query.replace("%s", "?"), params)]
+                return [
+                    {**dict(row), "published_at": datetime.fromisoformat(row["published_at"])}
+                    for row in db.execute(query)
+                ]
+
+            with patch("backend.routes.announcements.connection", self.connection), patch(
+                "backend.routes.announcements.fetch_all", side_effect=fetch_updates
+            ) as lookup:
+                response = self.client.get("/api/announcements?updates=1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([post["id"] for post in response.get_json()["items"]], [4, 2, 3])
+        self.assertEqual(response.get_json()["items"][1]["files"][0]["filename"], "guide.pdf")
+        self.assertEqual(response.get_json()["items"][0]["files"], [])
+        self.assertEqual(lookup.call_count, 2)
+        self.assertEqual(lookup.call_args.args[2], (4, 2, 3))
+
     def test_admin_can_publish_with_qr_and_pdf(self):
         with patch("backend.core._current_user", return_value={"id": 4, "role": "admin"}), patch(
             "backend.routes.announcements.connection", self.connection
@@ -58,6 +111,22 @@ class AnnouncementTests(TestCase):
             (12, "qr", "qr.png", "image/png"),
         ])
         self.conn.commit.assert_called_once()
+
+    def test_admin_accepts_indexed_attachments_forwarded_by_php_relay(self):
+        with patch("backend.core._current_user", return_value={"id": 4, "role": "admin"}), patch(
+            "backend.routes.announcements.connection", self.connection
+        ):
+            response = self.client.post("/api/admin/announcements", data={
+                "title": "News", "category": "news", "body": "Two attachments.", "status": "published",
+                "attachments[0]": (BytesIO(b"%PDF-1.7"), "one.pdf"),
+                "attachments[1]": (BytesIO(b"%PDF-1.7"), "two.pdf"),
+            })
+        self.assertEqual(response.status_code, 201)
+        filenames = [
+            call.args[1][2] for call in self.cursor.execute.call_args_list
+            if call.args[0].startswith("INSERT INTO announcement_files")
+        ]
+        self.assertEqual(filenames, ["one.pdf", "two.pdf"])
 
     def test_admin_can_publish_without_a_qr_image_or_attachments(self):
         with patch("backend.core._current_user", return_value={"id": 4, "role": "admin"}), patch(

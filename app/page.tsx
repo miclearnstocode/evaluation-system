@@ -1,13 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import PublicHeader from "./components/public-header";
 import AuthBuilding from "./components/auth-building";
 import GoogleSignIn from "./components/google-sign-in";
 import { useRouter } from "next/navigation";
 import LegalModal, { LegalDocument } from "./components/legal-modal";
-import { FormEvent, useCallback, useState } from "react";
-import { signInRequest } from "./lib/api";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { apiFetch, apiUrl, signInRequest } from "./lib/api";
+
+import { announcementCategories, type Announcement } from "./lib/announcements";
+
+const updateDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "UTC" });
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -38,6 +43,35 @@ export default function LoginPage() {
   const [slowSignIn, setSlowSignIn] = useState(false);
   const [error, setError] = useState("");
   const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
+
+  const [updates, setUpdates] = useState<Announcement[]>([]);
+  const updatesDialog = useRef<HTMLDialogElement>(null);
+  const shownUpdates = useRef("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch<{ items: Announcement[] }>("/api/announcements?updates=1", { signal: controller.signal })
+      .then(({ items }) => {
+        if (controller.signal.aborted) return;
+        const seenCategories = new Set<string>();
+        setUpdates(items.filter(({ category }) => {
+          if (!Object.hasOwn(announcementCategories, category) || seenCategories.has(category)) return false;
+          seenCategories.add(category);
+          return true;
+        }));
+      })
+      .catch(() => { /* Sign-in remains available if announcements cannot load. */ });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const dialog = updatesDialog.current;
+    if (!dialog || dialog.open || !updates.length || legalDocument || loading) return;
+    const key = updates.map((post) => `${post.id}:${post.published_at}`).join(",");
+    if (shownUpdates.current === key) return;
+    shownUpdates.current = key;
+    dialog.showModal();
+  }, [updates, legalDocument, loading]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -288,6 +322,67 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+      <dialog ref={updatesDialog} aria-labelledby="latest-updates-title"
+        className="m-auto h-[min(82dvh,46rem)] w-[calc(100%-2rem)] max-w-4xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl backdrop:bg-slate-950/55">
+        <div className="flex h-full min-h-0 flex-col">
+          <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-capsu-sky-tint px-5 py-4 sm:px-8 sm:py-5">
+            <h2 id="latest-updates-title" className="text-2xl font-bold text-capsu-deep-blue">Latest updates</h2>
+            <button type="button" onClick={() => updatesDialog.current?.close()}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-capsu-deep-blue hover:bg-slate-50">
+              Close
+            </button>
+          </header>
+          <div role="region" aria-label="Update details" tabIndex={0}
+            className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain bg-slate-50 p-5 focus-visible:outline-2 focus-visible:outline-teal-700 sm:p-8">
+            {updates.map((post) => (
+              <article key={post.id} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                  <span className="rounded-full bg-teal-50 px-3 py-1 font-semibold text-teal-900">{announcementCategories[post.category]}</span>
+                  {post.announcement_date && <time dateTime={post.announcement_date}>{updateDate.format(new Date(post.announcement_date))}</time>}
+                </div>
+                <h3 className="mt-3 wrap-anywhere text-xl font-bold text-capsu-deep-blue">{post.title}</h3>
+                <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-sm leading-7 text-slate-700">{post.body}</p>
+                {post.files.length > 0 && (
+                  <div className="mt-5 space-y-4 border-t border-slate-200 pt-4">
+                    {post.files.map((file) => {
+                      const url = apiUrl(`/api/announcements/files/${file.id}`);
+                      const preview = `${url}?preview=1`;
+                      const pdf = file.media_type === "application/pdf" || (!file.media_type && /\.pdf$/i.test(file.filename));
+                      const image = file.kind === "qr" || file.media_type?.startsWith("image/")
+                        || (!file.media_type && /\.(png|jpe?g|webp)$/i.test(file.filename));
+                      return (
+                        <figure key={file.id} className="space-y-3">
+                          <figcaption className="wrap-anywhere text-sm font-semibold text-capsu-deep-blue">{file.filename}</figcaption>
+                          {image && (
+                            <a href={preview} target="_blank" rel="noreferrer" aria-label={`Open full-size image ${file.filename}`}
+                              className="grid min-h-40 place-items-center rounded-xl border border-slate-200 bg-white p-2">
+                              <Image src={preview} alt={file.filename} width={1200} height={800} unoptimized loading="lazy"
+                                className="h-auto max-h-[65dvh] w-full object-contain" />
+                            </a>
+                          )}
+                          {pdf && (
+                            <iframe src={preview} title={`PDF preview of ${file.filename}`} loading="lazy"
+                              className="h-[65dvh] min-h-80 w-full rounded-xl border border-slate-200 bg-slate-50" />
+                          )}
+                          <a href={file.kind === "qr" ? preview : url} className="inline-block text-sm font-semibold text-capsu-blue underline">
+                            {file.kind === "qr" ? "Open QR image" : "Download attachment"}
+                          </a>
+                        </figure>
+                      );
+                    })}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+          <footer className="flex shrink-0 justify-end border-t border-slate-200 px-5 py-4 sm:px-8">
+            <Link href="/announcements/" onClick={() => updatesDialog.current?.close()}
+              className="rounded-xl bg-capsu-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-capsu-deep-blue">
+              See more announcements
+            </Link>
+          </footer>
+        </div>
+      </dialog>
       <LegalModal document={legalDocument} onClose={() => setLegalDocument(null)} />
     </main>
   );

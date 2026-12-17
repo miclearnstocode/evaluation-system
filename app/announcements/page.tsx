@@ -101,20 +101,35 @@ export default function AnnouncementsPage() {
             <h2 id="announcement-detail-title" className="mt-3 wrap-anywhere text-2xl font-bold tracking-tight text-[#0C356A] sm:text-3xl">{selected.title}</h2>
             <p className="mt-4 wrap-anywhere whitespace-pre-wrap text-sm leading-7 text-slate-700">{selected.body}</p>
             {selected.files.length > 0 && (
-              <div className="mt-5 flex flex-wrap items-start gap-3 border-t border-slate-100 pt-4">
+              <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
                 {selected.files.map(file => {
                   const url = apiUrl(`/api/announcements/files/${file.id}`);
-                  return file.kind === "qr" ? (
-                    <figure key={file.id} className="rounded-xl border border-slate-200 p-3">
-                      <a href={url} aria-label={`Open QR code for ${selected.title}`}>
-                        <Image src={url} alt={`QR code for ${selected.title}`} width={160} height={160} loading="lazy" unoptimized className="aspect-square w-40 max-w-full object-contain" />
-                      </a>
-                      <figcaption className="mt-2 text-center text-xs font-medium text-slate-600">Open QR code</figcaption>
+                  const previewUrl = `${url}?preview=1`;
+                  const pdf = file.media_type === "application/pdf" || (!file.media_type && /\.pdf$/i.test(file.filename));
+                  const image = file.kind === "qr" || file.media_type?.startsWith("image/")
+                    || (!file.media_type && /\.(png|jpe?g|webp)$/i.test(file.filename));
+                  return (
+                    <figure key={file.id} className="space-y-3 rounded-xl border border-slate-200 p-3">
+                      <figcaption className="wrap-anywhere text-sm font-semibold text-slate-700">{file.filename}</figcaption>
+                      {image && (
+                        <a href={previewUrl} target="_blank" rel="noreferrer" className="block w-fit max-w-full"
+                          aria-label={`Open image ${file.filename}`}>
+                          <Image src={previewUrl} alt={file.kind === "qr" ? `QR code for ${selected.title}` : file.filename}
+                            width={file.kind === "qr" ? 160 : 960} height={file.kind === "qr" ? 160 : 640}
+                            loading="lazy" unoptimized
+                            className={file.kind === "qr" ? "size-40 max-w-full object-contain" : "h-auto max-h-96 w-auto max-w-full rounded-lg object-contain"} />
+                        </a>
+                      )}
+                      {pdf && (
+                        <iframe src={previewUrl} title={`PDF preview of ${file.filename}`} loading="lazy"
+                          className="h-[min(55dvh,32rem)] w-full rounded-lg border border-slate-200 bg-slate-50" />
+                      )}
+                      {file.kind !== "qr" && (
+                        <a href={url} className="inline-block max-w-full wrap-anywhere rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-100">
+                          Download {file.filename}
+                        </a>
+                      )}
                     </figure>
-                  ) : (
-                    <a key={file.id} href={url} className="max-w-full wrap-anywhere rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-100">
-                      Download {file.filename}
-                    </a>
                   );
                 })}
               </div>

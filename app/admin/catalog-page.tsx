@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api";
 import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
 
@@ -114,6 +114,9 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const createAdminDialog = useRef<HTMLDialogElement>(null);
+  const [createAdminError, setCreateAdminError] = useState("");
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -148,6 +151,8 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
+    setCreateAdminError("");
     setError("");
     setSaving(true);
     let body: Record<string, string | number | boolean | OfficeEvaluatorRole[] | null>;
@@ -179,9 +184,12 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
       await apiFetch(path, { method: "POST", body: JSON.stringify(body) });
       setForm({});
       setSelectedEvaluatorRoles(defaultOfficeEvaluatorRoles);
+      if (kind === "users") createAdminDialog.current?.close();
       await refresh();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "The item could not be saved.");
+      const message = requestError instanceof Error ? requestError.message : "The item could not be saved.";
+      if (createAdminDialog.current?.open) setCreateAdminError(message);
+      else setError(message);
     } finally {
       setSaving(false);
     }
@@ -219,17 +227,36 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
   }
 
   function input(name: string, label: string, required = true, type = "text") {
+    const passwordField = kind === "users" && type === "password";
+    const fieldId = `catalog-${kind}-${name}`;
     return (
-      <label key={name} className="block">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
-        <input
-          required={required}
-          type={type}
-          value={form[name] ?? ""}
-          onChange={(event) => setForm((current) => ({ ...current, [name]: event.target.value }))}
-          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-[#0047AB] focus:ring-2 focus:ring-[#0047AB]/20"
-        />
-      </label>
+      <div key={name} className={kind === "users" && (type === "email" || passwordField) ? "sm:col-span-2" : undefined}>
+        <label htmlFor={fieldId} className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</label>
+        <div className="relative mt-1.5">
+          <input
+            id={fieldId}
+            required={required}
+            type={passwordField && showInitialPassword ? "text" : type}
+            autoComplete={passwordField ? "new-password" : undefined}
+            value={form[name] ?? ""}
+            onChange={(event) => setForm((current) => ({ ...current, [name]: event.target.value }))}
+            className={`w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-[#0047AB] focus:ring-2 focus:ring-[#0047AB]/20 ${passwordField ? "pr-12" : ""}`}
+          />
+          {passwordField && (
+            <button type="button" aria-label={showInitialPassword ? "Hide initial password" : "Show initial password"}
+              onClick={() => setShowInitialPassword((visible) => !visible)}
+              className="absolute inset-y-1 right-1 grid w-10 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-700">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5">
+                {showInitialPassword ? (
+                  <path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M6.5 6.5C4.3 8 3 10.1 2.5 12c1.4 4.4 5.2 7 9.5 7 1.8 0 3.6-.5 5.1-1.4M10.1 5.2A10 10 0 0 1 12 5c4.3 0 8.1 2.6 9.5 7a10 10 0 0 1-2 3.4" />
+                ) : (
+                  <><path d="M2.5 12c1.4-4.4 5.2-7 9.5-7s8.1 2.6 9.5 7c-1.4 4.4-5.2 7-9.5 7s-8.1-2.6-9.5-7Z" /><circle cx="12" cy="12" r="3" /></>
+                )}
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -339,7 +366,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
     }) : items;
 
     return (
-      <div className="mx-auto max-w-7xl space-y-7">
+      <div className="mx-auto max-w-7xl space-y-7 xl:flex xl:h-[calc(100dvh-8.375rem)] xl:flex-col xl:gap-7 xl:space-y-0 xl:[&>header]:shrink-0">
         <CatalogHeader
           title={title}
           description={isCampusCatalog
@@ -354,13 +381,13 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
           </p>
         )}
 
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <section aria-labelledby="catalog-directory-title" className="min-w-0">
-            <h2 id="catalog-directory-title" className="text-xl font-bold tracking-tight text-[#0C356A]">
+        <div className="grid items-start gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)]">
+          <section aria-labelledby="catalog-directory-title" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:min-h-0 xl:self-stretch">
+            <h2 id="catalog-directory-title" className="shrink-0 border-b border-slate-200 px-5 py-4 text-xl font-bold tracking-tight text-[#0C356A]">
               {directoryTitle}
             </h2>
             {!isCampusCatalog && (
-              <div className="mt-3">
+              <div className="shrink-0 border-b border-slate-200 px-5 py-3">
                 <input
                   aria-label="Search evaluation targets"
                   type="search"
@@ -389,7 +416,8 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                 No offices match your search.
               </p>
             ) : (
-              <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+              <ul aria-labelledby="catalog-directory-title" tabIndex={0}
+                className="grid max-h-[55dvh] min-h-0 content-start gap-4 overflow-y-auto overscroll-y-contain bg-slate-50 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 sm:grid-cols-2 xl:max-h-none xl:flex-1">
                 {visibleItems.map((item) => (
                   <li key={item.id} className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -434,9 +462,10 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                 ))}
               </ul>
             )}
+            <div aria-hidden="true" className="h-4 shrink-0 border-t border-slate-200 bg-white" />
           </section>
 
-          <form onSubmit={submit} aria-labelledby="add-catalog-title" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <form onSubmit={submit} aria-labelledby="add-catalog-title" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:max-h-full xl:overflow-y-auto">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
               <h2 id="add-catalog-title" className="text-lg font-semibold text-[#0C356A]">{addLabel}</h2>
             </div>
@@ -556,30 +585,40 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-7">
+    <div className="mx-auto max-w-7xl space-y-7 xl:flex xl:h-[calc(100dvh-8.375rem)] xl:flex-col xl:gap-7 xl:space-y-0 xl:[&>header]:shrink-0">
       <CatalogHeader title={title} description={description ?? ""} counts={counts} />
 
-      <form
-        onSubmit={submit}
-        aria-labelledby="create-account-title"
-        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-      >
-        <div className="border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
-          <h2 id="create-account-title" className="text-lg font-semibold text-[#0C356A]">Create admin account</h2>
-        </div>
-        <div className="p-5 sm:p-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{fields}</div>
-          <div className="mt-5 flex justify-end">
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
-            >
-              {saving ? "Saving…" : "Create account"}
+      <dialog ref={createAdminDialog} aria-labelledby="create-account-title"
+        onCancel={(event) => { if (saving) event.preventDefault(); }}
+        onClose={() => { setForm({}); setCreateAdminError(""); setShowInitialPassword(false); }}
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl bg-white shadow-xl backdrop:bg-slate-950/50">
+        <form
+          onSubmit={submit}
+          aria-labelledby="create-account-title"
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
+            <h2 id="create-account-title" className="text-lg font-semibold text-[#0C356A]">Create admin account</h2>
+            <button type="button" disabled={saving} onClick={() => createAdminDialog.current?.close()}
+              className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200 disabled:opacity-50">
+              Close
             </button>
           </div>
-        </div>
-      </form>
+          <div className="p-5 sm:p-6">
+            <div className="grid gap-4 sm:grid-cols-2">{fields}</div>
+            {createAdminError && <p role="alert" className="mt-4 text-sm text-red-700">{createAdminError}</p>}
+            <div className="mt-5 flex justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
+              >
+                {saving ? "Saving…" : "Create account"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </dialog>
 
       {/* Error */}
       {error && (
@@ -598,92 +637,103 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
         </div>
       )}
 
-      <section aria-labelledby="user-directory-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
+      <section aria-labelledby="user-directory-title" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:flex-1">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
           <h2 id="user-directory-title" className="text-xl font-bold tracking-tight text-[#0C356A]">User directory</h2>
+          <button type="button" aria-label="Create admin account" aria-haspopup="dialog" title="Create admin account"
+            onClick={() => createAdminDialog.current?.showModal()}
+            className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-700 text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-5">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
         </div>
-        <div className="hidden overflow-x-auto xl:block">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] uppercase tracking-wide text-slate-500">
-                {columns.map(([label]) => (
-                  <th key={label} scope="col" className="px-5 py-3.5 font-semibold">{label}</th>
-                ))}
-                <th scope="col" className="px-5 py-3.5 text-right font-semibold">Status &amp; access</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading && (
-                <tr>
-                  <td className="px-5 py-10 text-center text-slate-500" colSpan={columns.length + 1}>
-                    Loading…
-                  </td>
+        <div role="region" aria-labelledby="user-directory-title" tabIndex={0}
+          className="max-h-[60dvh] min-h-0 overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 xl:max-h-none xl:flex-1">
+          <div className="hidden xl:block">
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50">
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] uppercase tracking-wide text-slate-500">
+                  {columns.map(([label]) => (
+                    <th key={label} scope="col" className="px-5 py-3.5 font-semibold">{label}</th>
+                  ))}
+                  <th scope="col" className="px-5 py-3.5 text-right font-semibold">Status &amp; access</th>
                 </tr>
-              )}
-              {!loading && items.length === 0 && (
-                <tr>
-                  <td className="px-5 py-10 text-center text-slate-500" colSpan={columns.length + 1}>
-                    No records found.
-                  </td>
-                </tr>
-              )}
-              {items.map((item) => (
-                <tr key={item.id} className="transition hover:bg-slate-50/60">
-                  {columns.map(([label, key]) => (
-                    <td key={label} className="px-5 py-4 text-slate-700">
-                      {key === "display_name" ? (
-                        <div className="flex flex-col">
-                          <span className="font-medium text-[#0C356A]">{displayName(item)}</span>
-                          {item.email && (
-                            <span className="text-xs text-slate-500">{item.email}</span>
-                          )}
-                        </div>
-                      ) : key === "role" ? roleBadge(item) : (
-                        displayValue(item, key)
-                      )}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading && (
+                  <tr>
+                    <td className="px-5 py-10 text-center text-slate-500" colSpan={columns.length + 1}>
+                      Loading…
                     </td>
-                  ))}
-                  <td className="px-5 py-4 text-right">
-                    {userStatus(item)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </tr>
+                )}
+                {!loading && items.length === 0 && (
+                  <tr>
+                    <td className="px-5 py-10 text-center text-slate-500" colSpan={columns.length + 1}>
+                      No records found.
+                    </td>
+                  </tr>
+                )}
+                {items.map((item) => (
+                  <tr key={item.id} className="transition hover:bg-slate-50/60">
+                    {columns.map(([label, key]) => (
+                      <td key={label} className="px-5 py-4 text-slate-700">
+                        {key === "display_name" ? (
+                          <div className="flex flex-col">
+                            <span className="font-medium text-[#0C356A]">{displayName(item)}</span>
+                            {item.email && (
+                              <span className="text-xs text-slate-500">{item.email}</span>
+                            )}
+                          </div>
+                        ) : key === "role" ? roleBadge(item) : (
+                          displayValue(item, key)
+                        )}
+                      </td>
+                    ))}
+                    <td className="px-5 py-4 text-right">
+                      {userStatus(item)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-        <div className="grid gap-3 bg-slate-50 p-3 sm:grid-cols-2 xl:hidden">
-          {loading && <p className="px-5 py-10 text-center text-sm text-slate-500">Loading…</p>}
-          {!loading && items.length === 0 && (
-            <p className="px-5 py-10 text-center text-sm text-slate-500">No records found.</p>
-          )}
-          {items.map((item) => (
-            <article key={item.id} className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h3 className="wrap-break-word text-base font-semibold text-[#0C356A]">
-                    {displayName(item)}
-                  </h3>
-                  {item.email && (
-                    <p className="wrap-break-word text-xs text-slate-600">{item.email}</p>
-                  )}
+          <div className="grid gap-3 bg-slate-50 p-3 sm:grid-cols-2 xl:hidden">
+            {loading && <p className="px-5 py-10 text-center text-sm text-slate-500">Loading…</p>}
+            {!loading && items.length === 0 && (
+              <p className="px-5 py-10 text-center text-sm text-slate-500">No records found.</p>
+            )}
+            {items.map((item) => (
+              <article key={item.id} className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="wrap-break-word text-base font-semibold text-[#0C356A]">
+                      {displayName(item)}
+                    </h3>
+                    {item.email && (
+                      <p className="wrap-break-word text-xs text-slate-600">{item.email}</p>
+                    )}
+                  </div>
+                  {roleBadge(item)}
                 </div>
-                {roleBadge(item)}
-              </div>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                {columns
-                  .filter(([, key]) => key !== "display_name" && key !== "role")
-                  .map(([label, key]) => (
-                    <div key={label}>
-                      <dt className="font-semibold text-slate-600">{label}</dt>
-                      <dd className="mt-0.5 text-slate-700">{displayValue(item, key)}</dd>
-                    </div>
-                  ))}
-              </dl>
-              <div className="border-t border-slate-100 pt-3">{userStatus(item)}</div>
-            </article>
-          ))}
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  {columns
+                    .filter(([, key]) => key !== "display_name" && key !== "role")
+                    .map(([label, key]) => (
+                      <div key={label}>
+                        <dt className="font-semibold text-slate-600">{label}</dt>
+                        <dd className="mt-0.5 text-slate-700">{displayValue(item, key)}</dd>
+                      </div>
+                    ))}
+                </dl>
+                <div className="border-t border-slate-100 pt-3">{userStatus(item)}</div>
+              </article>
+            ))}
+          </div>
         </div>
+        <div aria-hidden="true" className="h-4 shrink-0 border-t border-slate-200 bg-white" />
       </section>
     </div>
   );

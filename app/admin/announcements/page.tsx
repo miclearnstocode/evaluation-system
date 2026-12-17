@@ -113,7 +113,7 @@ export default function AdminAnnouncementsPage() {
                 <input className={field} type="file" name="qr" accept={images} aria-describedby="announcement-file-help" />
               </label>
               <label className="block text-sm font-semibold">Attachments <span className="font-normal text-slate-600">(optional)</span>
-                <input className={field} type="file" name="attachments" accept={`${images},application/pdf`} multiple aria-describedby="announcement-file-help" />
+                <input className={field} type="file" name="attachments[]" accept={`${images},application/pdf`} multiple aria-describedby="announcement-file-help" />
               </label>
               <p id="announcement-file-help" className="text-xs leading-5 text-slate-600">
                 Add one QR image up to 2 MB and up to four attachments of 20 MB each. Images can be PNG, JPEG, or WebP. Attachments can also be PDF.

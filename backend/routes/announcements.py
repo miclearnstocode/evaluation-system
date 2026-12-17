@@ -16,21 +16,40 @@ ATTACHMENT_LIMIT = 20 * 1024 * 1024
 MAX_ATTACHMENTS = 4
 
 
-def _list_announcements(public):
+def _list_announcements(public, updates_only=False):
     with connection() as conn:
         cursor = conn.cursor(dictionary=True)
         try:
             where = "WHERE a.published_at IS NOT NULL" if public else ""
             sort = "COALESCE(a.announcement_date, DATE(a.published_at + INTERVAL 8 HOUR))" if public else "a.updated_at"
-            posts = fetch_all(
-                cursor, "SELECT a.id, a.title, a.category, a.body, a.published_at, a.announcement_date FROM announcements a "
-                f"{where} ORDER BY {sort} DESC, a.id DESC"
-            )
-            files = fetch_all(
-                cursor, "SELECT f.id, f.announcement_id, f.kind, f.filename, OCTET_LENGTH(f.content) AS size "
-                "FROM announcement_files f JOIN announcements a ON a.id = f.announcement_id "
-                f"{where} ORDER BY f.id"
-            )
+            columns = "id, title, category, body, published_at, announcement_date"
+            if updates_only:
+                posts = fetch_all(
+                    cursor,
+                    f"SELECT {columns} FROM ("
+                    f"SELECT {columns}, ROW_NUMBER() OVER (PARTITION BY category "
+                    "ORDER BY published_at DESC, id DESC) AS category_rank "
+                    "FROM announcements WHERE published_at IS NOT NULL "
+                    "AND category IN ('news', 'system_update', 'feature_update')"
+                    ") AS ranked WHERE category_rank = 1 ORDER BY published_at DESC, id DESC",
+                )
+                post_ids = tuple(post["id"] for post in posts)
+                placeholders = ", ".join(["%s"] * len(post_ids))
+                files = fetch_all(
+                    cursor, "SELECT id, announcement_id, kind, filename, media_type, OCTET_LENGTH(content) AS size "
+                    f"FROM announcement_files WHERE announcement_id IN ({placeholders}) ORDER BY id",
+                    post_ids,
+                ) if post_ids else []
+            else:
+                posts = fetch_all(
+                    cursor, "SELECT a.id, a.title, a.category, a.body, a.published_at, a.announcement_date FROM announcements a "
+                    f"{where} ORDER BY {sort} DESC, a.id DESC"
+                )
+                files = fetch_all(
+                    cursor, "SELECT f.id, f.announcement_id, f.kind, f.filename, f.media_type, OCTET_LENGTH(f.content) AS size "
+                    "FROM announcement_files f JOIN announcements a ON a.id = f.announcement_id "
+                    f"{where} ORDER BY f.id"
+                )
         finally:
             cursor.close()
     by_id = {post["id"]: post for post in posts}
@@ -49,7 +68,7 @@ def _list_announcements(public):
 
 @bp.get("/api/announcements")
 def public_announcements():
-    return _list_announcements(public=True)
+    return _list_announcements(public=True, updates_only=request.args.get("updates") == "1")
 
 
 @bp.get("/api/admin/announcements")
@@ -73,9 +92,11 @@ def _file_response(file_id, public):
             cursor.close()
     if not file:
         raise ApiError("File not found.", 404)
+    previewable = file["media_type"] in {"image/png", "image/jpeg", "image/webp", "application/pdf"}
+    inline_preview = request.args.get("preview") == "1" and previewable
     response = send_file(
         BytesIO(file["content"]), mimetype=file["media_type"],
-        download_name=file["filename"], as_attachment=file["kind"] != "qr",
+        download_name=file["filename"], as_attachment=file["kind"] != "qr" and not inline_preview,
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -132,7 +153,11 @@ def save_announcement(announcement_id=None):
         raise ApiError("Title and message are required.")
     if category not in CATEGORIES or status not in {"draft", "published"}:
         raise ApiError("Select a valid category and publication status.")
-    uploads = [file for file in request.files.getlist("attachments") if file.filename]
+    uploads = [
+        file for key, file in request.files.items(multi=True)
+        if file.filename and (key in {"attachments", "attachments[]"}
+                              or (key.startswith("attachments[") and key.endswith("]") and key[12:-1].isdigit()))
+    ]
     if len(uploads) > MAX_ATTACHMENTS:
         raise ApiError("An announcement can have up to four attachments.")
     files = [_read_upload(file, "attachment") for file in uploads]

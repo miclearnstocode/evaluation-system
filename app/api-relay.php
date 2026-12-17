@@ -11,36 +11,62 @@ if (!preg_match('#^/api(/|\?|$)#i', $uri)) {
 $method = $_SERVER['REQUEST_METHOD'];
 $body   = file_get_contents('php://input');
 $contentType = $_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '';
-$rebuildReport = $method === 'POST'
-    && parse_url($uri, PHP_URL_PATH) === '/api/issue-reports'
+$path = rtrim(parse_url($uri, PHP_URL_PATH) ?? '', '/');
+$multipartRoutes = [
+    '/api/issue-reports' => [['category', 'title', 'description'], ['image']],
+    '/api/admin/announcements' => [['title', 'body', 'category', 'status', 'announcement_date'], ['qr', 'attachments']],
+];
+$rebuildMultipart = $method === 'POST'
+    && isset($multipartRoutes[$path])
     && stripos($contentType, 'multipart/form-data') === 0
     && ($body === false || $body === '');
 
-if ($rebuildReport) {
-    // PHP may consume the multipart POST before the relay can read its raw body.
+function relay_form_error($status, $message) {
+    http_response_code($status);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => $message]);
+    exit;
+}
+
+function relay_upload($error, $temporary, $name) {
+    if ($error === UPLOAD_ERR_NO_FILE) return null;
+    if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+        relay_form_error(413, 'An attachment exceeds the server upload limit.');
+    }
+    if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($temporary)) {
+        relay_form_error(400, 'An attachment could not be uploaded.');
+    }
+    return new CURLFile($temporary, 'application/octet-stream', $name);
+}
+
+if ($rebuildMultipart) {
+    // PHP can parse multipart POST into superglobals before php://input is read.
+    [$fields, $uploadFields] = $multipartRoutes[$path];
+    if (!$_POST && !$_FILES) {
+        relay_form_error(400, 'The server could not read the upload form. Check the server POST size limit.');
+    }
     $body = [];
-    foreach (['category', 'title', 'description'] as $field) {
+    foreach ($fields as $field) {
         if (isset($_POST[$field]) && is_string($_POST[$field])) {
             $body[$field] = $_POST[$field];
         }
     }
-    $image = $_FILES['image'] ?? null;
-    if ($image && $image['error'] !== UPLOAD_ERR_NO_FILE) {
-        if ($image['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($image['tmp_name'])) {
-            $tooLarge = in_array($image['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true);
-            http_response_code($tooLarge ? 413 : 400);
-            header('Content-Type: application/json');
-            echo json_encode(['error' => $tooLarge ? 'The image exceeds the server upload limit.' : 'The image could not be uploaded.']);
-            exit;
+    foreach ($uploadFields as $field) {
+        $upload = $_FILES[$field] ?? null;
+        if (!$upload) continue;
+        if (is_array($upload['error'])) {
+            if ($field !== 'attachments') relay_form_error(400, 'Invalid upload field.');
+            foreach ($upload['error'] as $index => $error) {
+                if (!is_int($error)) relay_form_error(400, 'Invalid attachment.');
+                $file = relay_upload($error, $upload['tmp_name'][$index], $upload['name'][$index]);
+                if ($file !== null) $body[$field . '[' . count($body) . ']'] = $file;
+            }
+        } else {
+            $file = relay_upload($upload['error'], $upload['tmp_name'], $upload['name']);
+            if ($file !== null) $body[$field] = $file;
         }
-        $body['image'] = new CURLFile($image['tmp_name'], 'application/octet-stream', 'screenshot');
     }
-    if (!$body) {
-        http_response_code(400);
-        header('Content-Type: application/json');
-        echo json_encode(['error' => 'The server could not read the report form. Check the server POST size limit.']);
-        exit;
-    }
+    if (!$body) relay_form_error(400, 'The server could not read the upload form.');
 }
 
 // Forward request headers
@@ -52,7 +78,7 @@ foreach ($_SERVER as $k => $v) {
         $headers[] = "$name: $v";
     }
 }
-if (!$rebuildReport && $contentType !== '') {
+if (!$rebuildMultipart && $contentType !== '') {
     $headers[] = 'Content-Type: ' . $contentType;
 }
 $headers[] = 'Host: ' . ($_SERVER['HTTP_HOST'] ?? 'localhost');

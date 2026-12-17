@@ -126,11 +126,11 @@ export default function EvaluatorStatistics() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
-      <header className="relative isolate flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-3xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7">
+    <div className="mx-auto max-w-7xl space-y-5 xl:flex xl:h-[calc(100dvh-8.375rem)] xl:flex-col xl:gap-5 xl:space-y-0">
+      <header className="relative isolate flex shrink-0 flex-wrap items-center justify-between gap-4 overflow-hidden rounded-3xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7">
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 -z-10 size-96 rounded-full border-[2.5rem] border-sky-100/70 bg-sky-200/70" />
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#0C356A] sm:text-3xl">Evaluator Statistics</h1>
+          <h1 id="evaluator-statistics-title" className="text-2xl font-bold tracking-tight text-[#0C356A] sm:text-3xl">Evaluator Statistics</h1>
           <p className="mt-2 text-sm text-slate-600">Registered evaluator accounts by campus and role, including inactive accounts.</p>
         </div>
         {data && <p className="rounded-full bg-sky-100 px-4 py-2 text-sm font-bold tabular-nums text-[#0C356A]">{data.campuses.reduce((total, campus) => total + campus.total, 0).toLocaleString()} evaluators</p>}
@@ -138,9 +138,15 @@ export default function EvaluatorStatistics() {
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       {!error && !data && <p role="status" className="text-sm text-slate-600">Loading evaluator statistics…</p>}
       {data?.campuses.length === 0 && <p className="text-sm text-slate-600">No evaluator accounts yet.</p>}
-      {data && (
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          {data.campuses.map(campus => <CampusCard key={campus.id ?? "unassigned"} campus={campus} />)}
+      {data && data.campuses.length > 0 && (
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:flex-1">
+          <div role="region" aria-labelledby="evaluator-statistics-title" tabIndex={0}
+            className="max-h-[60dvh] min-h-0 overflow-auto overscroll-contain bg-slate-50 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 xl:max-h-none xl:flex-1">
+            <div className="grid items-start gap-5 lg:grid-cols-2">
+              {data.campuses.map(campus => <CampusCard key={campus.id ?? "unassigned"} campus={campus} />)}
+            </div>
+          </div>
+          <div aria-hidden="true" className="h-4 shrink-0 border-t border-slate-200" />
         </div>
       )}
     </div>

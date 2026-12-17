@@ -13,5 +13,5 @@ export type Announcement = {
   body: string;
   published_at: string | null;
   announcement_date: string | null;
-  files: { id: number; kind: "qr" | "attachment"; filename: string; size: number }[];
+  files: { id: number; kind: "qr" | "attachment"; filename: string; media_type?: string; size: number }[];
 };

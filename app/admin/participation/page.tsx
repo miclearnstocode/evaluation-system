@@ -102,7 +102,7 @@ export default function AdminParticipationPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-7">
+    <div className="mx-auto max-w-7xl space-y-7 xl:flex xl:h-[calc(100dvh-8.375rem)] xl:flex-col xl:gap-7 xl:space-y-0 xl:[&>header]:shrink-0 xl:[&>p]:shrink-0">
       <header className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-capsu-banner-start via-capsu-banner-middle to-capsu-banner-end px-6 py-7 text-white shadow-lg shadow-slate-900/10 sm:px-9 sm:py-9">
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-2/3 bg-[linear-gradient(to_right,#ffffff14_1px,transparent_1px),linear-gradient(to_bottom,#ffffff14_1px,transparent_1px)] bg-size-[28px_28px] mask-[linear-gradient(to_left,black,transparent_85%)]" />
         <div className="flex flex-wrap items-center justify-between gap-6">
@@ -133,7 +133,7 @@ export default function AdminParticipationPage() {
       {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">{error}</p>}
 
       {!loading && !error && cycleId && items.length > 0 && (
-        <dl aria-label="Participation totals" className="grid gap-4 sm:grid-cols-3">
+        <dl aria-label="Participation totals" className="grid gap-4 sm:grid-cols-3 xl:shrink-0">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <dt className="text-sm font-semibold text-slate-700">Evaluated offices</dt>
             <dd className="mt-3 text-4xl font-bold tracking-tight text-[#0C356A] tabular-nums">{items.length.toLocaleString()}</dd>
@@ -153,8 +153,8 @@ export default function AdminParticipationPage() {
         </dl>
       )}
 
-      <section aria-labelledby="participation-report-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
+      <section aria-labelledby="participation-report-title" className="flex min-h-0 flex-col overflow-hidden xl:flex-1 rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="shrink-0 border-b border-slate-200 px-5 py-4 sm:px-6">
           <h2 id="participation-report-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Participation by office</h2>
         </div>
         {loading ? (
@@ -167,9 +167,9 @@ export default function AdminParticipationPage() {
                   : "No offices have received an evaluation in this cycle."}
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div role="region" aria-labelledby="participation-report-title" tabIndex={0} className="max-h-[60dvh] min-h-0 overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 xl:max-h-none xl:flex-1">
             <table aria-labelledby="participation-report-title" className="w-full min-w-[34rem] text-left text-sm">
-              <thead className="bg-slate-50 text-slate-700">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700">
                 <tr>
                   {reportColumns.map(({ field, label }) => (
                     <th
