@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/api";
 
@@ -105,7 +106,7 @@ export default function AdminAuditLogPage() {
           />
         </div>
         {loading ? (
-          <p role="status" className="px-5 py-8 text-sm text-slate-600 sm:px-6">Loading audit history…</p>
+          <AdminLoadingSkeleton label="Loading audit history…" className="p-4" />
         ) : error ? (
           <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">Audit history is unavailable.</p>
         ) : items.length === 0 ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../components/admin-loading-skeleton";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api";
 import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../lib/targets";
@@ -404,9 +405,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
               </div>
             )}
             {loading ? (
-              <p role="status" className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
-                Loading {recordsLabel}…
-              </p>
+              <AdminLoadingSkeleton label={`Loading ${recordsLabel}…`} className="p-4" />
             ) : items.length === 0 ? (
               <p className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
                 {error ? "Records are unavailable." : `No ${recordsLabel} have been added.`}
@@ -664,7 +663,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
                 {loading && (
                   <tr>
                     <td className="px-5 py-10 text-center text-slate-500" colSpan={columns.length + 1}>
-                      Loading…
+                      <AdminLoadingSkeleton label="Loading users…" />
                     </td>
                   </tr>
                 )}
@@ -701,7 +700,7 @@ export default function CatalogPage({ kind }: { kind: CatalogKind }) {
           </div>
 
           <div className="grid gap-3 bg-slate-50 p-3 sm:grid-cols-2 xl:hidden">
-            {loading && <p className="px-5 py-10 text-center text-sm text-slate-500">Loading…</p>}
+            {loading && <AdminLoadingSkeleton label="Loading users…" className="sm:col-span-2" />}
             {!loading && items.length === 0 && (
               <p className="px-5 py-10 text-center text-sm text-slate-500">No records found.</p>
             )}

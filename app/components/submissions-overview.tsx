@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "./admin-loading-skeleton";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
 import ReviewPageHeader from "./review-page-header";
@@ -354,7 +355,7 @@ export function SubmissionsOverview() {
           </div>
 
           {loadingOptions || loadingSubmissions ? (
-            <p role="status" className="px-5 py-8 text-sm text-slate-600 sm:px-6">Loading submissions…</p>
+            <AdminLoadingSkeleton label="Loading submissions…" className="p-4" />
           ) : !currentTarget ? (
             <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">
               {cycles.length === 0 ? "No open or closed cycles are available for review." : "Select an evaluation target to view submissions."}

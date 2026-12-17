@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { useEffect, useState } from "react";
 import ReviewPageHeader from "../../components/review-page-header";
 import { apiFetch } from "../../lib/api";
@@ -46,7 +47,7 @@ function OfficeComments({ cycleId, office }: { cycleId: number; office: Options[
         {comments && <p className="mt-1 text-sm text-slate-600">{comments.length} {comments.length === 1 ? "comment" : "comments"}</p>}
       </div>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {!error && comments === null && <p role="status" className="text-sm text-slate-600">Loading comments…</p>}
+      {!error && comments === null && <AdminLoadingSkeleton label="Loading comments…" className="p-4" />}
       {comments?.length === 0 && <p className="text-sm text-slate-600">No comments for this office in the selected cycle.</p>}
       {!!groupedComments?.length && (
         <div className="space-y-3">
@@ -93,7 +94,7 @@ export default function SuperAdminCommentsPage() {
     <div className="mx-auto max-w-7xl space-y-6">
       <ReviewPageHeader title="Comments" description="Browse written feedback by evaluation cycle and office." />
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">{error}</p>}
-      {!error && !options && <p role="status" className="text-sm text-slate-600">Loading evaluation cycles…</p>}
+      {!error && !options && <AdminLoadingSkeleton label="Loading evaluation cycles…" className="p-4" />}
       {options && !cycle && <p className="text-sm text-slate-600">No evaluation cycles are available.</p>}
       {cycle && (
         <section aria-label="Comment filters" className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { announcementCategories, type Announcement } from "../../lib/announcements";
@@ -140,7 +141,7 @@ export default function AdminAnnouncementsPage() {
         </section>
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
           <h2 className="text-lg font-bold text-[#0C356A]">Manage announcements</h2>
-          {loading ? <p role="status" className="mt-3 text-sm text-slate-600">Loading announcements…</p>
+          {loading ? <AdminLoadingSkeleton label="Loading announcements…" className="p-4" />
             : posts.length === 0 ? <p className="mt-3 text-sm text-slate-600">No announcements yet.</p>
               : <ul className="mt-2 divide-y divide-slate-100">
                 {posts.map(post => (

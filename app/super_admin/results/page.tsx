@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, refreshWhileVisible } from "../../lib/api";
 import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../../lib/targets";
@@ -257,7 +258,7 @@ export default function SuperAdminResultsPage() {
         </div>
       )}
       {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">{error}</p>}
-      {(loadingOptions || (view === "office" && loadingResults)) && <p role="status" className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Loading results…</p>}
+      {(loadingOptions || (view === "office" && loadingResults)) && <AdminLoadingSkeleton label="Loading results…" className="p-4" />}
       {!loadingOptions && !cycles.length && !error && (
         <p className="rounded-lg border border-slate-200 bg-white px-5 py-6 text-sm text-slate-600">
           Results become available when an evaluation cycle is open.
@@ -355,7 +356,7 @@ export default function SuperAdminResultsPage() {
                       Responses are shown without evaluator identity. Email addresses in written answers are redacted.
                     </p>
                   </div>
-                  {loadingIndividualResponses && <p role="status" className="text-sm text-slate-600">Loading individual evaluations…</p>}
+                  {loadingIndividualResponses && <AdminLoadingSkeleton label="Loading individual evaluations…" className="p-4" />}
                   {!loadingIndividualResponses && selectedIndividualResponses?.length === 0 && (
                     <p className="text-sm text-slate-600">No individual evaluations are available.</p>
                   )}

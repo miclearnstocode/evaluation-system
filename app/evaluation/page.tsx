@@ -120,6 +120,50 @@ const statusStyles = {
   "Not started": "bg-green-50 text-green-800 ring-green-200",
 };
 
+function EvaluationDashboardSkeleton() {
+  return (
+    <div role="status">
+      <span className="sr-only">Loading evaluation targets and submitted evaluations…</span>
+      <div aria-hidden="true" className="grid gap-5 motion-safe:animate-pulse sm:gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
+          <div className="space-y-2 border-b border-slate-100 px-5 py-5 sm:px-6">
+            <div className="h-6 w-52 max-w-full rounded bg-slate-200" />
+            <div className="h-3 w-44 max-w-full rounded bg-slate-100" />
+          </div>
+          <div className="space-y-3 p-5 sm:p-6">
+            <div className="h-3 w-28 rounded bg-slate-200" />
+            <div className="h-12 rounded-xl bg-slate-100" />
+            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+              {[1, 2, 3, 4].map((row) => (
+                <div key={row} className="flex items-center justify-between gap-4 rounded-xl bg-white p-3">
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-2/3 rounded bg-slate-200" />
+                    <div className="h-3 w-1/2 rounded bg-slate-100" />
+                  </div>
+                  <div className="h-5 w-16 shrink-0 rounded-full bg-slate-100" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
+          <div className="border-b border-slate-100 px-5 py-5 sm:px-6 lg:pb-12">
+            <div className="h-6 w-44 max-w-full rounded bg-slate-200" />
+          </div>
+          <div className="m-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:m-5">
+            {[1, 2, 3].map((row) => (
+              <div key={row} className="space-y-2 rounded-xl border border-slate-100 bg-white p-4">
+                <div className="h-3 w-2/3 rounded bg-slate-200" />
+                <div className="h-3 w-1/2 rounded bg-slate-100" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function MyEvaluationsPage() {
   const router = useRouter();
   const advanceWalkthrough = useWalkthroughAction();
@@ -410,185 +454,187 @@ export default function MyEvaluationsPage() {
           </div>
         )}
 
-        <div className={`grid items-start gap-5 sm:gap-6 ${!loading && !error ? "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]" : ""}`}>
-          <section aria-labelledby="target-picker-title" className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
-            <header className="border-b border-slate-100 px-5 py-5 sm:px-6">
-              <h2 id="target-picker-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Choose a target to evaluate</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">Search by office, office head, or campus.</p>
-            </header>
-            <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
-              <label htmlFor="target-selection" className="block text-sm font-semibold text-slate-700">
-                Evaluation target
-              </label>
-              <div ref={comboboxRef} className="relative mt-2">
-                <div className="relative">
-                  {/* Leading search icon */}
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400" aria-hidden="true">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                      <circle cx="11" cy="11" r="8" />
-                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                    </svg>
-                  </span>
-                  <input
-                    ref={inputRef}
-                    id="target-selection"
-                    type="text"
-                    role="combobox"
-                    aria-expanded={!loading && !error}
-                    aria-controls={listboxId}
-                    aria-autocomplete="list"
-                    aria-activedescendant={activeOptionId}
-                    autoComplete="off"
-                    value={inputValue}
-                    placeholder={placeholder}
-                    disabled={loading}
-                    onFocus={() => {
-                      setOpen(true);
-                      setActiveIndex(0);
-                    }}
-                    onClick={() => setOpen(true)}
-                    onChange={(event) => {
-                      setQuery(event.target.value);
-                      setOpen(true);
-                      setActiveIndex(0);
-                    }}
-                    onKeyDown={handleKeyDown}
-                    className="block min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-12 text-base text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-600/10 disabled:opacity-60 sm:text-sm"
-                  />
-                  <div className="absolute inset-y-0 right-0 flex items-center pr-1">
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      aria-label="Focus target search"
+        {loading ? <EvaluationDashboardSkeleton /> : (
+          <div className={`grid items-start gap-5 sm:gap-6 ${!loading && !error ? "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]" : ""}`}>
+            <section aria-labelledby="target-picker-title" className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
+              <header className="border-b border-slate-100 px-5 py-5 sm:px-6">
+                <h2 id="target-picker-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Choose a target to evaluate</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-600">Search by office, office head, or campus.</p>
+              </header>
+              <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                <label htmlFor="target-selection" className="block text-sm font-semibold text-slate-700">
+                  Evaluation target
+                </label>
+                <div ref={comboboxRef} className="relative mt-2">
+                  <div className="relative">
+                    {/* Leading search icon */}
+                    <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                      </svg>
+                    </span>
+                    <input
+                      ref={inputRef}
+                      id="target-selection"
+                      type="text"
+                      role="combobox"
+                      aria-expanded={!loading && !error}
+                      aria-controls={listboxId}
+                      aria-autocomplete="list"
+                      aria-activedescendant={activeOptionId}
+                      autoComplete="off"
+                      value={inputValue}
+                      placeholder={placeholder}
                       disabled={loading}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
+                      onFocus={() => {
                         setOpen(true);
                         setActiveIndex(0);
-                        inputRef.current?.focus();
                       }}
-                      className="flex size-11 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
-                    >
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        className="h-4 w-4"
+                      onClick={() => setOpen(true)}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setOpen(true);
+                        setActiveIndex(0);
+                      }}
+                      onKeyDown={handleKeyDown}
+                      className="block min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-12 text-base text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-600/10 disabled:opacity-60 sm:text-sm"
+                    />
+                    <div className="absolute inset-y-0 right-0 flex items-center pr-1">
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label="Focus target search"
+                        disabled={loading}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setOpen(true);
+                          setActiveIndex(0);
+                          inputRef.current?.focus();
+                        }}
+                        className="flex size-11 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
                       >
-                        <path fillRule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
-                      </svg>
-                    </button>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                          className="h-4 w-4"
+                        >
+                          <path fillRule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                {!loading && !error && (
-                  <ul
-                    ref={listRef}
-                    id={listboxId}
-                    role="listbox"
-                    aria-label="Evaluation targets"
-                    className="mt-3 max-h-[min(25rem,48dvh)] w-full space-y-3 overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-2"
-                  >
-                    {filteredEvaluations.length === 0 ? (
-                      <li role="presentation" className="px-4 py-6 text-center text-sm text-slate-500">
-                        {evaluations.length === 0
-                          ? "No evaluation targets are available for your account."
-                          : "No targets match your search."}
-                      </li>
-                    ) : (
-                      targetGroups.map(({ label, options }) => (
-                        <li key={label} role="presentation" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                          <ul role="group" aria-label={label} className="p-1.5">
-                            <li role="presentation" className="mb-1 rounded-lg bg-capsu-sky-tint px-3 py-2 text-sm font-semibold text-capsu-deep-blue">
-                              {label}
-                            </li>
-                            {options.map(({ evaluation, index }) => {
-                                const key = evaluationKey(evaluation);
-                                const isActive = open && index === activeIndex;
-                                const isSelected = key === selectedEvaluationKey;
-                                return (
-                                  <li
-                                    key={key}
-                                    id={`target-option-${index}`}
-                                    data-index={index}
-                                    role="option"
-                                    aria-selected={isSelected}
-                                    onMouseDown={(event) => event.preventDefault()}
-                                    onMouseEnter={() => setActiveIndex(index)}
-                                    onClick={() => chooseEvaluation(evaluation)}
-                                    className={`flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-sm transition sm:flex-nowrap ${
-                                      isSelected
-                                        ? "border-teal-200 bg-teal-50"
-                                        : isActive
-                                          ? "border-transparent bg-teal-50/70"
-                                          : "border-transparent hover:bg-slate-50"
-                                    }`}
-                                  >
-                                    <span className="min-w-0">
-                                      <span className={`block wrap-anywhere ${isSelected ? "font-semibold text-teal-900" : "font-medium text-slate-800"}`}>
-                                        {evaluation.target_name}
-                                      </span>
-                                      <span className="mt-0.5 block wrap-anywhere text-xs text-slate-500">
-                                        {evaluation.office_head_name ? `${evaluation.office_head_name} · ` : ""}
-                                        {locationOf(evaluation)}
-                                      </span>
-                                    </span>
-                                    <span
-                                      className={`mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${statusStyles[targetStatus(evaluation)]}`}
-                                    >
-                                      {targetStatus(evaluation)}
-                                    </span>
-                                  </li>
-                                );
-                            })}
-                          </ul>
+                  {!loading && !error && (
+                    <ul
+                      ref={listRef}
+                      id={listboxId}
+                      role="listbox"
+                      aria-label="Evaluation targets"
+                      className="mt-3 max-h-[min(25rem,48dvh)] w-full space-y-3 overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-2"
+                    >
+                      {filteredEvaluations.length === 0 ? (
+                        <li role="presentation" className="px-4 py-6 text-center text-sm text-slate-500">
+                          {evaluations.length === 0
+                            ? "No evaluation targets are available for your account."
+                            : "No targets match your search."}
                         </li>
-                      ))
-                    )}
-                  </ul>
-                )}
-              </div>
-
-              {!loading && !error && evaluations.length > 0 && evaluations.every((evaluation) => evaluation.cycle_id === null) && (
-                <p className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden="true">
-                    <path d="M12 9v4" />
-                    <path d="M12 17h.01" />
-                    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                  </svg>
-                  An evaluation cycle must be open before you can start a submission.
-                </p>
-              )}
-
-            </div>
-          </section>
-
-          {!loading && !error && (
-            <section aria-labelledby="submitted-evaluations-title" className="flex min-w-0 flex-col overflow-hidden lg:self-stretch lg:contain-[size] rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
-              <header className="shrink-0 border-b border-slate-100 px-5 py-5 sm:px-6 lg:pb-12">
-                <h2 id="submitted-evaluations-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Submitted evaluations</h2>
-              </header>
-              {submittedEvaluations.length > 0 ? (
-                <div role="region" aria-labelledby="submitted-evaluations-title" tabIndex={0} className="m-4 min-h-0 max-h-[min(34rem,65dvh)] overflow-y-auto overscroll-y-contain rounded-2xl border border-slate-200 bg-slate-50/80 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 sm:m-5 lg:max-h-none lg:flex-1">
-                  <ul className="space-y-3 p-3">
-                    {submittedEvaluations.map(evaluation => (
-                      <li key={evaluationKey(evaluation)} className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-200 hover:shadow-sm">
-                        <p className="wrap-anywhere font-semibold leading-5 text-[#0C356A]">{evaluation.target_name}</p>
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                          <p className="wrap-anywhere text-xs font-medium text-slate-600">
-                            {[evaluation.office_head_name, locationOf(evaluation)].filter(Boolean).join(" · ")}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                      ) : (
+                        targetGroups.map(({ label, options }) => (
+                          <li key={label} role="presentation" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            <ul role="group" aria-label={label} className="p-1.5">
+                              <li role="presentation" className="mb-1 rounded-lg bg-capsu-sky-tint px-3 py-2 text-sm font-semibold text-capsu-deep-blue">
+                                {label}
+                              </li>
+                              {options.map(({ evaluation, index }) => {
+                                  const key = evaluationKey(evaluation);
+                                  const isActive = open && index === activeIndex;
+                                  const isSelected = key === selectedEvaluationKey;
+                                  return (
+                                    <li
+                                      key={key}
+                                      id={`target-option-${index}`}
+                                      data-index={index}
+                                      role="option"
+                                      aria-selected={isSelected}
+                                      onMouseDown={(event) => event.preventDefault()}
+                                      onMouseEnter={() => setActiveIndex(index)}
+                                      onClick={() => chooseEvaluation(evaluation)}
+                                      className={`flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-sm transition sm:flex-nowrap ${
+                                        isSelected
+                                          ? "border-teal-200 bg-teal-50"
+                                          : isActive
+                                            ? "border-transparent bg-teal-50/70"
+                                            : "border-transparent hover:bg-slate-50"
+                                      }`}
+                                    >
+                                      <span className="min-w-0">
+                                        <span className={`block wrap-anywhere ${isSelected ? "font-semibold text-teal-900" : "font-medium text-slate-800"}`}>
+                                          {evaluation.target_name}
+                                        </span>
+                                        <span className="mt-0.5 block wrap-anywhere text-xs text-slate-500">
+                                          {evaluation.office_head_name ? `${evaluation.office_head_name} · ` : ""}
+                                          {locationOf(evaluation)}
+                                        </span>
+                                      </span>
+                                      <span
+                                        className={`mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${statusStyles[targetStatus(evaluation)]}`}
+                                      >
+                                        {targetStatus(evaluation)}
+                                      </span>
+                                    </li>
+                                  );
+                              })}
+                            </ul>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  )}
                 </div>
-              ) : (
-                <p className="px-5 py-6 text-sm leading-6 text-slate-600 sm:px-6">Your submitted evaluations will appear here.</p>
-              )}
+
+                {!loading && !error && evaluations.length > 0 && evaluations.every((evaluation) => evaluation.cycle_id === null) && (
+                  <p className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden="true">
+                      <path d="M12 9v4" />
+                      <path d="M12 17h.01" />
+                      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    </svg>
+                    An evaluation cycle must be open before you can start a submission.
+                  </p>
+                )}
+
+              </div>
             </section>
-          )}
-        </div>
+
+            {!loading && !error && (
+              <section aria-labelledby="submitted-evaluations-title" className="flex min-w-0 flex-col overflow-hidden lg:self-stretch lg:contain-[size] rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
+                <header className="shrink-0 border-b border-slate-100 px-5 py-5 sm:px-6 lg:pb-12">
+                  <h2 id="submitted-evaluations-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Submitted evaluations</h2>
+                </header>
+                {submittedEvaluations.length > 0 ? (
+                  <div role="region" aria-labelledby="submitted-evaluations-title" tabIndex={0} className="m-4 min-h-0 max-h-[min(34rem,65dvh)] overflow-y-auto overscroll-y-contain rounded-2xl border border-slate-200 bg-slate-50/80 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 sm:m-5 lg:max-h-none lg:flex-1">
+                    <ul className="space-y-3 p-3">
+                      {submittedEvaluations.map(evaluation => (
+                        <li key={evaluationKey(evaluation)} className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-200 hover:shadow-sm">
+                          <p className="wrap-anywhere font-semibold leading-5 text-[#0C356A]">{evaluation.target_name}</p>
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                            <p className="wrap-anywhere text-xs font-medium text-slate-600">
+                              {[evaluation.office_head_name, locationOf(evaluation)].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="px-5 py-6 text-sm leading-6 text-slate-600 sm:px-6">Your submitted evaluations will appear here.</p>
+                )}
+              </section>
+            )}
+          </div>
+        )}
       </main>
 
       <dialog

@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
@@ -121,9 +122,7 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           ) : (
-            <div role="status" className="mt-4 rounded-2xl border border-slate-200 bg-white px-5 py-6 text-sm text-slate-600">
-              Loading system overview…
-            </div>
+            <AdminLoadingSkeleton label="Loading system overview…" className="mt-4" />
           )}
         </section>
       )}
@@ -137,9 +136,11 @@ export default function AdminDashboardPage() {
             )}
           </div>
         </div>
-        {recentCycles.length === 0 ? (
+        {!data && !error ? (
+          <AdminLoadingSkeleton label="Loading cycles…" className="p-4" />
+        ) : recentCycles.length === 0 ? (
           <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">
-            {data ? "No evaluation cycles have been created." : error ? "Cycle information is unavailable." : "Loading cycles…"}
+            {data ? "No evaluation cycles have been created." : "Cycle information is unavailable."}
           </p>
         ) : (
           <div className="overflow-x-auto">

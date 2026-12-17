@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../components/admin-loading-skeleton";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -166,9 +167,7 @@ export default function AdminShell({ children, audience = "admin" }: { children:
               </button>
             </>
           ) : (
-            <p role="status" className="text-sm text-slate-600">
-              {audience === "super_admin" ? "Checking Super Admin access…" : "Checking administrator access…"}
-            </p>
+            <AdminLoadingSkeleton rows={2} label={audience === "super_admin" ? "Checking Super Admin access…" : "Checking administrator access…"} />
           )}
         </div>
       </main>

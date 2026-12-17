@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 
@@ -158,7 +159,7 @@ export default function AdminParticipationPage() {
           <h2 id="participation-report-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Participation by office</h2>
         </div>
         {loading ? (
-          <p role="status" className="px-5 py-8 text-sm text-slate-600 sm:px-6">Loading participation data…</p>
+          <AdminLoadingSkeleton label="Loading participation data…" className="p-4" />
         ) : error || !cycleId || items.length === 0 ? (
           <p className="px-5 py-8 text-sm text-slate-600 sm:px-6">
             {error ? "Participation data is unavailable."

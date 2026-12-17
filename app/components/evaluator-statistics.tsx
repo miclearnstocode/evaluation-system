@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "./admin-loading-skeleton";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
 import { getTargetLocationLabel } from "../lib/targets";
@@ -136,7 +137,7 @@ export default function EvaluatorStatistics() {
         {data && <p className="rounded-full bg-sky-100 px-4 py-2 text-sm font-bold tabular-nums text-[#0C356A]">{data.campuses.reduce((total, campus) => total + campus.total, 0).toLocaleString()} evaluators</p>}
       </header>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      {!error && !data && <p role="status" className="text-sm text-slate-600">Loading evaluator statistics…</p>}
+      {!error && !data && <AdminLoadingSkeleton label="Loading evaluator statistics…" className="p-4" />}
       {data?.campuses.length === 0 && <p className="text-sm text-slate-600">No evaluator accounts yet.</p>}
       {data && data.campuses.length > 0 && (
         <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:flex-1">

@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { TARGET_TYPE_LABELS, type TargetType } from "../../lib/targets";
@@ -192,7 +193,7 @@ export default function SuperAdminCyclesPage() {
         <section aria-labelledby="cycle-directory-title" className="min-w-0">
           <h2 id="cycle-directory-title" className="text-xl font-bold tracking-tight text-[#0C356A]">Cycle directory</h2>
           {loading ? (
-            <p role="status" className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Loading cycles…</p>
+            <AdminLoadingSkeleton label="Loading cycles…" className="p-4" />
           ) : cycles.length === 0 ? (
             <p className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
               {error ? "Cycle records are unavailable." : "No evaluation cycles have been created."}

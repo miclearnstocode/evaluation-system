@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "./admin-loading-skeleton";
 import { useEffect, useRef, useState } from "react";
 import { EVALUATION_MODULES } from "../evaluation/evaluation-modules";
 import { apiFetch, refreshWhileVisible } from "../lib/api";
@@ -186,7 +187,7 @@ export default function OfficeStandingPage({
           {error}
         </p>
       )}
-      {loading && <p role="status" className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Loading office scores…</p>}
+      {loading && <AdminLoadingSkeleton label="Loading office scores…" className="p-4" />}
       {!loading && !error && !cycles.length && (
         <p className="rounded-xl border border-slate-200 bg-white px-5 py-6 text-sm text-slate-600">
           No open or completed evaluation cycles are available.

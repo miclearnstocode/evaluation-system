@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { useEffect, useState } from "react";
 import IssueReportList, { type IssueReport } from "../../components/issue-report-list";
 import { apiFetch } from "../../lib/api";
@@ -82,7 +83,7 @@ export default function AdminIssueReportsPage() {
                 Try again
               </button>
             </div>
-          ) : !reports ? <p role="status" className="text-sm text-slate-600">Loading issue reports…</p>
+          ) : !reports ? <AdminLoadingSkeleton label="Loading issue reports…" className="p-4" />
             : reports.total === 0 && (from || to) ? <p role="status" className="text-sm text-slate-600">No reports match these dates.</p>
               : <IssueReportList reports={reports.items} />}
       </div>

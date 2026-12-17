@@ -83,12 +83,51 @@ function StepCard({
   );
 }
 
+function RegistrationSkeleton() {
+  const fieldPlaceholder = (
+    <div className="space-y-2">
+      <div className="h-3 w-24 rounded bg-slate-200" />
+      <div className="h-11 rounded-xl bg-slate-100" />
+    </div>
+  );
+
+  return (
+    <div role="status" className="space-y-5">
+      <span className="sr-only">Loading registration form…</span>
+      <div aria-hidden="true" className="space-y-5 motion-safe:animate-pulse">
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+          <div className="flex items-center gap-3">
+            <div className="size-9 rounded-full bg-teal-100" />
+            <div className="space-y-2">
+              <div className="h-4 w-36 rounded bg-slate-200" />
+              <div className="h-3 w-24 rounded bg-slate-100" />
+            </div>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">{fieldPlaceholder}{fieldPlaceholder}</div>
+        </section>
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+          <div className="flex items-center gap-3">
+            <div className="size-9 rounded-full bg-teal-100" />
+            <div className="space-y-2">
+              <div className="h-4 w-32 rounded bg-slate-200" />
+              <div className="h-3 w-40 rounded bg-slate-100" />
+            </div>
+          </div>
+          {fieldPlaceholder}
+          {fieldPlaceholder}
+        </section>
+      </div>
+    </div>
+  );
+}
+
 export default function RegisterPage() {
   const router = useRouter();
   const [googleEmail, setGoogleEmail] = useState("");
   const [options, setOptions] = useState<RegistrationOptions | null>(null);
   const [optionsError, setOptionsError] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(true);
+  const [optionsAttempt, setOptionsAttempt] = useState(0);
   const [selectedPositionRole, setPositionRole] = useState("");
   const [selectedOfficeCodes, setSelectedOfficeCodes] = useState<string[]>([]);
   const [selectedLocationCode, setLocationCode] = useState("");
@@ -143,24 +182,19 @@ export default function RegisterPage() {
   }, [googleEmail, rosterAttempt]);
 
   useEffect(() => {
-    let active = true;
-    apiFetch<RegistrationOptions>("/api/auth/registration-options")
+    const controller = new AbortController();
+    apiFetch<RegistrationOptions>("/api/auth/registration-options", { signal: controller.signal })
       .then((data) => {
-        if (active) {
-          setOptions(data);
-          setOptionsError("");
-        }
+        if (!controller.signal.aborted) setOptions(data);
       })
       .catch((requestError: Error) => {
-        if (active) setOptionsError(requestError.message);
+        if (!controller.signal.aborted) setOptionsError(requestError.message);
       })
       .finally(() => {
-        if (active) setLoadingOptions(false);
+        if (!controller.signal.aborted) setLoadingOptions(false);
       });
-    return () => {
-      active = false;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [optionsAttempt]);
 
   const sectionsByType = new Map<TargetType, RegistrationOptions["office_sections"][number]>();
   for (const section of options?.office_sections ?? []) {
@@ -363,24 +397,16 @@ export default function RegisterPage() {
                   </svg>
                   <div>
                     <p>{optionsError}</p>
-                    <button type="button" onClick={() => window.location.reload()} className="mt-1 font-semibold underline">
+                    <button type="button" onClick={() => { setOptionsError(""); setLoadingOptions(true); setOptionsAttempt((attempt) => attempt + 1); }} className="mt-1 font-semibold underline">
                       Try again
                     </button>
                   </div>
                 </div>
               )}
 
-              {loadingOptions && (
-                <div role="status" className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500">
-                  <svg className="h-4 w-4 animate-spin text-teal-600" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Loading registration choices…
-                </div>
-              )}
+              {(loadingOptions || (Boolean(googleEmail) && checkingRoster)) && <RegistrationSkeleton />}
 
-              {googleEmail && options && (
+              {googleEmail && options && !loadingOptions && !checkingRoster && (
                 <>
                   {/* Step 1: Personal info */}
                   <StepCard step={1} title="Personal information" description="Tell us who you are.">

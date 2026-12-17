@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../lib/api";
@@ -139,7 +140,7 @@ export default function CycleReport({ cycleId }: { cycleId: string }) {
           {busy ? "Generating…" : report ? "Refresh summary" : "Generate summary"}
         </button>
       </div>
-      {busy && <p role="status" className="text-sm text-slate-600">Loading cycle results…</p>}
+      {busy && <AdminLoadingSkeleton label="Loading cycle results…" className="p-4" />}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {report && (
         <>

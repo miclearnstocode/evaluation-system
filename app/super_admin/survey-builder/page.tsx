@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 
@@ -930,7 +931,7 @@ export default function SurveyBuilderPage() {
         </div>
 
         {loading ? (
-          <p className="px-5 py-6 text-sm text-slate-500">Loading surveys…</p>
+          <AdminLoadingSkeleton label="Loading surveys…" className="p-4" />
         ) : surveys.length === 0 ? (
           <p className="px-5 py-6 text-sm text-slate-500">No surveys created.</p>
         ) : (
