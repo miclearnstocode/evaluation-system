@@ -290,6 +290,25 @@ class EvaluationTargetAccessTests(unittest.TestCase):
         self.assertIn("FROM participation", submitted_query)
         self.assertEqual(fetch_all.call_args_list[1].args[2], (self.user["id"], 3, 4))
 
+    def test_receipt_lookup_confirms_only_recorded_participation_without_receipt_storage(self):
+        from mysql.connector import ProgrammingError
+
+        payload = {"cycle_id": 3, "target_id": 9, "request_id": "12345678-1234-4234-8234-123456789abc"}
+        with patch("backend.core._current_user", return_value=self.user), patch(
+            "backend.routes.evaluator.connection", self.fake_connection
+        ), patch(
+            "backend.routes.evaluator.fetch_one",
+            side_effect=[ProgrammingError(errno=1146), {"recorded": 1}, ProgrammingError(errno=1146), None],
+        ) as lookup:
+            client = self.authenticated_client()
+            confirmed = client.post("/api/evaluator/submission-receipt", json=payload)
+            missing = client.post("/api/evaluator/submission-receipt", json=payload)
+
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertEqual(confirmed.get_json(), {"status": "submitted"})
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(lookup.call_args_list[1].args[2], (self.user["id"], 3, 9))
+
     def test_form_and_submission_reject_targets_missing_from_matrix(self):
         cycle = {"id": 3, "survey_id": 4, "status": "open"}
         with patch("backend.core._current_user", return_value=self.user), patch(

@@ -3,7 +3,7 @@ from __future__ import annotations
 from difflib import SequenceMatcher
 from secrets import token_hex
 from unicodedata import normalize
-from flask import Blueprint
+from flask import Blueprint, current_app
 
 if __package__ and "." in __package__:
     from ..core import *
@@ -220,9 +220,40 @@ def _submission_receipt_key(request_id, user_id, cycle_id, target_id):
     return response_link(f"receipt:{user_id}:{cycle_id}:{target_id}:{identifier.hex}")
 
 
+def _receipt_storage_unavailable(error):
+    if error.errno not in {1142, 1143, 1146}:
+        return False
+    current_app.logger.warning("Submission receipt storage unavailable (MySQL error %s).", error.errno)
+    return True
+
+
 def _read_submission_receipt(cursor, key):
-    record = fetch_one(cursor, "SELECT receipt_payload FROM evaluation_submission_receipts WHERE receipt_key = %s", (key,))
+    try:
+        record = fetch_one(cursor, "SELECT receipt_payload FROM evaluation_submission_receipts WHERE receipt_key = %s", (key,))
+    except mysql.connector.Error as error:
+        if not _receipt_storage_unavailable(error):
+            raise
+        return None
     return unseal("submission_receipt", record["receipt_payload"]) if record else None
+
+
+def _write_submission_receipt(cursor, key, receipt):
+    try:
+        cursor.execute(
+            "INSERT INTO evaluation_submission_receipts (receipt_key, receipt_payload) VALUES (%s, %s)",
+            (key, seal("submission_receipt", receipt)),
+        )
+    except mysql.connector.Error as error:
+        if not _receipt_storage_unavailable(error):
+            raise
+
+
+def _has_recorded_submission(cursor, user_id, cycle_id, target_id):
+    return fetch_one(
+        cursor,
+        "SELECT 1 FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
+        (user_id, cycle_id, target_id),
+    ) is not None
 
 
 @bp.post("/api/evaluator/submission-receipt")
@@ -230,15 +261,15 @@ def _read_submission_receipt(cursor, key):
 def submission_receipt():
     payload = _json_body()
     user = request_user()
-    key = _submission_receipt_key(
-        payload.get("request_id"), user["id"],
-        _positive_id(payload.get("cycle_id"), "cycle_id"),
-        _positive_id(payload.get("target_id"), "target_id"),
-    )
+    cycle_id = _positive_id(payload.get("cycle_id"), "cycle_id")
+    target_id = _positive_id(payload.get("target_id"), "target_id")
+    key = _submission_receipt_key(payload.get("request_id"), user["id"], cycle_id, target_id)
     with connection("submit") as conn:
         cursor = conn.cursor(dictionary=True)
         try:
             receipt = _read_submission_receipt(cursor, key)
+            if receipt is None and _has_recorded_submission(cursor, user["id"], cycle_id, target_id):
+                receipt = {"status": "submitted"}
         finally:
             cursor.close()
     if receipt is None:
@@ -274,12 +305,7 @@ def submit_evaluation():
                 raise ApiError("This evaluation cycle is not open.", 409)
             if not _eligible_targets(cursor, user, target_id):
                 raise ApiError("This evaluation target is unavailable to you.", 403)
-            existing = fetch_one(
-                cursor,
-                "SELECT 1 FROM participation WHERE user_id = %s AND cycle_id = %s AND target_id = %s",
-                (user["id"], cycle_id, target_id),
-            )
-            if existing:
+            if _has_recorded_submission(cursor, user["id"], cycle_id, target_id):
                 if key is not None:
                     receipt = _read_submission_receipt(cursor, key)
                     if receipt is not None:
@@ -352,10 +378,7 @@ def submit_evaluation():
                 },
             }
             if key is not None:
-                cursor.execute(
-                    "INSERT INTO evaluation_submission_receipts (receipt_key, receipt_payload) VALUES (%s, %s)",
-                    (key, seal("submission_receipt", receipt)),
-                )
+                _write_submission_receipt(cursor, key, receipt)
             conn.commit()
         except mysql.connector.IntegrityError as error:
             conn.rollback()

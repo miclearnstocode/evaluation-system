@@ -481,6 +481,9 @@ export default function EvaluationForm({
           if (!isConfirmedSubmission(result)) throw new Error("Missing submission receipt.");
         } catch {
           if (problem instanceof ApiRequestError && problem.status === 409) throw problem;
+          if (problem instanceof ApiRequestError && problem.status === 503) {
+            throw new Error("The server could not confirm this submission. Your answers are still in this form. Try again shortly.");
+          }
           throw new Error("Submission could not be confirmed. Your answers are still in this form. Reconnect and try again.");
         }
       }
@@ -877,7 +880,7 @@ export default function EvaluationForm({
               </>
             ) : (
               <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                Your evaluation was submitted, but score details were not returned. Restart the backend before the next evaluation to enable score display.
+                Your evaluation was recorded successfully. The detailed score receipt is unavailable.
               </p>
             )}
 
