@@ -33,7 +33,7 @@ class GoogleSignInTests(unittest.TestCase):
 
     def test_new_google_account_registers_and_signs_in_without_password(self):
         db = RegistrationConnection()
-        db.db_cursor.roster.update(first_name="Student", last_name="Leader", staff_type="Student")
+        db.db_cursor.roster.update(first_name="Student", last_name="Leader", staff_type="Permanent")
 
         @contextmanager
         def fake_connection(*args):
@@ -46,7 +46,11 @@ class GoogleSignInTests(unittest.TestCase):
             self.assertEqual(resumed["profile"]["email"], "leader@student.capsu.edu.ph")
             self.assertNotIn("sub", resumed["profile"])
             campus = self.client.get("/api/auth/registration-campus")
-            self.assertEqual(campus.get_json(), {"location_code": "MAIN", "position_role": "student_leader"})
+            self.assertEqual(campus.get_json(), {
+                "location_code": "MAIN",
+                "position_role": "student_leader",
+                "allowed_position_roles": ["student_leader"],
+            })
             rejected = self.client.post("/api/auth/register", json={
                 "use_google": True,
                 "first_name": "Student", "last_name": "Leader",
@@ -68,6 +72,36 @@ class GoogleSignInTests(unittest.TestCase):
             self.assertEqual(state["user_id"], 42)
             self.assertNotIn("google_registration", state)
         self.assertNotIn("profile", self.client.get("/api/auth/google/config?resume_registration=1").get_json())
+
+    def test_university_email_can_choose_any_role_with_outdated_roster(self):
+        self.claims["email"] = "ada@capsu.edu.ph"
+        db = RegistrationConnection()
+        db.db_cursor.roster["staff_type"] = "Student"
+
+        @contextmanager
+        def fake_connection(*args):
+            yield db
+
+        with patch("backend.routes.auth.connection", fake_connection):
+            with patch("backend.routes.auth.fetch_one", return_value=None):
+                self.assertEqual(self.sign_in().get_json()["status"], "profile_required")
+            payload = {
+                "use_google": True,
+                "first_name": "Ada", "last_name": "Lovelace",
+                "position_role": "teaching_faculty", "location_code": "MAIN", "years_of_service": "1_5",
+            }
+            roles = [
+                "teaching_faculty", "non_teaching_staff", "student_leader",
+                "campus_administrator_satellite_director", "director", "vice_president", "head_of_office",
+            ]
+            campus = self.client.get("/api/auth/registration-campus")
+            self.assertEqual(campus.get_json(), {
+                "location_code": "MAIN",
+                "position_role": None,
+                "allowed_position_roles": roles,
+            })
+            result = self.client.post("/api/auth/register", json=payload)
+            self.assertEqual(result.status_code, 201)
 
     def test_linked_evaluator_signs_in_by_google_subject(self):
         @contextmanager

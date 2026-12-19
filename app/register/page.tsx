@@ -26,6 +26,11 @@ type RegistrationOptions = {
   memberships: MembershipOption[];
   office_sections: { target_type: TargetType; label: string; offices: MembershipOption[] }[];
 };
+type RegistrationCampus = {
+  location_code: string | null;
+  position_role: "student_leader" | null;
+  allowed_position_roles: string[];
+};
 
 const fieldClassName =
   "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 disabled:bg-slate-100 disabled:text-slate-500";
@@ -131,19 +136,21 @@ export default function RegisterPage() {
   const [selectedPositionRole, setPositionRole] = useState("");
   const [selectedOfficeCodes, setSelectedOfficeCodes] = useState<string[]>([]);
   const [selectedLocationCode, setLocationCode] = useState("");
-  const [rosterCampus, setRosterCampus] = useState<{ email: string; code: string | null; role: "student_leader" | null } | null>(null);
+  const [rosterCampus, setRosterCampus] = useState<(RegistrationCampus & { email: string }) | null>(null);
   const [rosterAttempt, setRosterAttempt] = useState(0);
   const [rosterError, setRosterError] = useState("");
   const rosterLocation = rosterCampus?.email === googleEmail ? rosterCampus : null;
-  const positionRole = rosterLocation?.role ?? selectedPositionRole;
-  const roleLocked = Boolean(rosterLocation?.role);
+  const allowedPositionRoles = rosterLocation?.allowed_position_roles;
+  const positionRole = rosterLocation?.position_role ??
+    (allowedPositionRoles?.includes(selectedPositionRole) ? selectedPositionRole : "");
+  const roleLocked = Boolean(rosterLocation?.position_role);
   const checkingRoster = !rosterLocation && !rosterError;
   const rosterRole = positionRole === "teaching_faculty" || positionRole === "student_leader";
   const centralOfficeCode = options?.locations.find(location => location.id === 28)?.code ?? "";
   const showRosterCampus = rosterRole || !positionRole;
-  const rosterCampusLocked = showRosterCampus && Boolean(rosterLocation?.code);
+  const rosterCampusLocked = showRosterCampus && Boolean(rosterLocation?.location_code);
   const waitingForRoster = rosterRole && !rosterLocation;
-  const locationCode = rosterCampusLocked ? rosterLocation?.code ?? ""
+  const locationCode = rosterCampusLocked ? rosterLocation?.location_code ?? ""
     : !positionRole || waitingForRoster ? ""
     : usesCentralOffice(positionRole) ? centralOfficeCode
       : rosterRole && selectedLocationCode === centralOfficeCode ? "" : selectedLocationCode;
@@ -156,6 +163,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
 
   const completeGoogleProfile = useCallback((profile: GoogleProfile) => {
+    setRosterError("");
     setGoogleEmail(profile.email);
     setFirstName(profile.first_name);
     setLastName(profile.last_name);
@@ -165,11 +173,11 @@ export default function RegisterPage() {
   useEffect(() => {
     if (!googleEmail) return;
     const controller = new AbortController();
-    apiFetch<{ location_code: string | null; position_role: "student_leader" | null }>("/api/auth/registration-campus", { signal: controller.signal })
-      .then(({ location_code, position_role }) => {
+    apiFetch<RegistrationCampus>("/api/auth/registration-campus", { signal: controller.signal })
+      .then((data) => {
         if (!controller.signal.aborted) {
           setRosterError("");
-          setRosterCampus({ email: googleEmail, code: location_code, role: position_role });
+          setRosterCampus({ ...data, email: googleEmail });
         }
       })
       .catch((problem: unknown) => {
@@ -237,7 +245,7 @@ export default function RegisterPage() {
 
   async function handleRegister(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!googleEmail) return;
+    if (!googleEmail || !positionRole) return;
     setError("");
     if (
       selectedOfficeCodes.some(
@@ -456,7 +464,7 @@ export default function RegisterPage() {
                         <select
                           id="position-role"
                           value={positionRole}
-                          disabled={roleLocked || checkingRoster}
+                          disabled={roleLocked || !rosterLocation}
                           onChange={(event) => {
                             setPositionRole(event.target.value);
                             retainAvailableOffices(event.target.value);
@@ -468,11 +476,14 @@ export default function RegisterPage() {
                           className={fieldClassName}
                         >
                           <option value="">{checkingRoster ? "Checking official roster…" : "Choose your role"}</option>
-                          {options.position_roles.filter(option => (!roleLocked || option.value === positionRole) && (!centralOfficeCode || locationCode !== centralOfficeCode || !["teaching_faculty", "student_leader"].includes(option.value))).map((option) => (
+                          {options.position_roles.filter(option =>
+                            allowedPositionRoles?.includes(option.value) &&
+                            (!centralOfficeCode || locationCode !== centralOfficeCode || !["teaching_faculty", "student_leader"].includes(option.value)),
+                          ).map((option) => (
                             <option key={option.value} value={option.value}>{option.label}</option>
                           ))}
                         </select>
-                        {roleLocked && <p className="mt-2 text-sm font-semibold text-teal-800">Position locked to Student Leader by your official roster.</p>}
+                        {roleLocked && <p className="mt-2 text-sm font-semibold text-teal-800">Your student email locks your position to Student Leader.</p>}
                       </div>
 
                       <div>
@@ -493,7 +504,7 @@ export default function RegisterPage() {
                           {options.locations.filter(location =>
                             (!usesCentralOffice(positionRole) || location.id === 28) &&
                             (!rosterRole || location.id !== 28) &&
-                            (!rosterCampusLocked || location.code === rosterLocation?.code),
+                            (!rosterCampusLocked || location.code === rosterLocation?.location_code),
                           ).map((location) => (
                             <option key={location.code} value={location.code}>{getTargetLocationLabel(location.name, location.id === 28)}</option>
                           ))}
@@ -507,7 +518,7 @@ export default function RegisterPage() {
                         )}
                         {rosterCampusLocked && <p className="mt-2 text-sm font-semibold text-teal-800">Campus locked to your official roster.</p>}
                         {showRosterCampus && !rosterError && !rosterLocation && <p className="mt-2 text-sm text-slate-600" role="status">Checking your roster campus…</p>}
-                        {rosterRole && rosterLocation?.code === null && <p className="mt-2 text-sm text-slate-600">Select the campus where you belong.</p>}
+                        {rosterRole && rosterLocation?.location_code === null && <p className="mt-2 text-sm text-slate-600">Select the campus where you belong.</p>}
                       </div>
 
                       {!isStudentLeader && (
@@ -638,7 +649,7 @@ export default function RegisterPage() {
                     </label>
                     <button
                       type="submit"
-                      disabled={loading || loadingOptions || !locationCode || !acceptedTerms}
+                      disabled={loading || loadingOptions || !positionRole || !locationCode || !acceptedTerms}
                       className="group flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0047AB] to-capsu-banner-end px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/20 transition hover:shadow-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {loading ? (

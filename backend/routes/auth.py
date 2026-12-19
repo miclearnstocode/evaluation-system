@@ -18,6 +18,7 @@ POSITION_ROLES = [
     {"value": "vice_president", "label": "Vice President"},
     {"value": "head_of_office", "label": "Head of Office"},
 ]
+POSITION_ROLE_CODES = tuple(option["value"] for option in POSITION_ROLES)
 
 SERVICE_YEARS = [
     {"value": "lt_1", "label": "Less than 1 year"},
@@ -421,7 +422,7 @@ ROSTER_CAMPUS_ROLES = {"teaching_faculty", "student_leader"}
 def _roster_campus(cursor, email):
     return fetch_one(
         cursor,
-        "SELECT u.first_name, u.last_name, u.staff_type, c.id AS campus_id, c.location_code "
+        "SELECT u.first_name, u.last_name, c.id AS campus_id, c.location_code "
         "FROM users_counter u LEFT JOIN campuses c "
         "ON TRIM(u.campus) IN (c.name, c.code, c.location_code) "
         "AND u.status = 'Active' AND c.active = 1 AND c.id <> 28 "
@@ -436,22 +437,27 @@ def registration_campus():
     identity = _pending_google_registration()
     if not identity:
         raise ApiError("Sign in with Google to verify your registration campus.", 401)
+    email = identity["email"].strip().lower()
     with connection() as conn:
         cursor = conn.cursor(dictionary=True)
         try:
-            roster = _roster_campus(cursor, identity["email"].strip().lower())
+            roster = _roster_campus(cursor, email)
         finally:
             cursor.close()
-    if roster is not None and roster["campus_id"] is None:
+    allowed_roles = _registration_position_roles(email)
+    if allowed_roles == ("student_leader",) and roster is not None and roster["campus_id"] is None:
         raise ApiError("Your roster record does not specify an active campus. Contact your administrator.", 409)
     return jsonify(
         location_code=roster["location_code"] if roster else None,
-        position_role="student_leader" if _roster_is_student(roster) else None,
+        position_role=allowed_roles[0] if len(allowed_roles) == 1 else None,
+        allowed_position_roles=allowed_roles,
     )
 
 
-def _roster_is_student(roster):
-    return bool(roster and (roster.get("staff_type") or "").strip().casefold() == "student")
+def _registration_position_roles(email):
+    if STUDENT_CAPSU_EMAIL.fullmatch(email):
+        return ("student_leader",)
+    return POSITION_ROLE_CODES
 
 
 def _roster_name_matches(roster, first_name, last_name):
@@ -475,7 +481,6 @@ def register():
     office_unit_codes = payload.get("office_unit_codes", [])
     location_code = payload.get("location_code")
     years_of_service = payload.get("years_of_service")
-    role_codes = {item["value"] for item in POSITION_ROLES}
     google_identity = None
     if payload.get("use_google") is True:
         google_identity = _pending_google_registration()
@@ -498,8 +503,10 @@ def register():
         or len(last_name.strip()) > 100
     ):
         raise ApiError("First and last name must each contain 1 to 100 characters.")
-    if not isinstance(position_role, str) or position_role not in role_codes:
+    if not isinstance(position_role, str) or position_role not in POSITION_ROLE_CODES:
         raise ApiError("Select a valid position.")
+    if position_role not in _registration_position_roles(normalized_email):
+        raise ApiError("Your student email requires the Student Leader position.")
     if position_role == "student_leader":
         years_of_service = None
     elif not isinstance(years_of_service, str) or years_of_service not in SERVICE_YEAR_CODES:
@@ -527,8 +534,6 @@ def register():
             if not campus:
                 raise ApiError("Select a valid campus or office location.")
             roster = _roster_campus(cursor, normalized_email)
-            if _roster_is_student(roster) and position_role != "student_leader":
-                raise ApiError("Your roster record requires the Student Leader position.")
             if position_role in ROSTER_CAMPUS_ROLES:
                 if campus["id"] == 28:
                     raise ApiError("Select a campus outside Central Office.")
