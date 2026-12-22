@@ -708,9 +708,11 @@ def clone_survey(survey_id: int):
         sections = [
             {
                 "title": section["title"],
+                "translation": section.get("translation"),
                 "questions": [
                     {
                         "text": question["question_text"],
+                        "translation": question.get("translation"),
                         "type": question["type"],
                         "required": bool(question["required"]),
                         "options": [

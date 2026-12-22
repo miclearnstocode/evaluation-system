@@ -119,6 +119,65 @@ class SubmissionValidationTests(unittest.TestCase):
                 ]
             )
 
+    def test_survey_normalizes_optional_question_translation(self):
+        sections = validate_survey_payload(
+            [
+                {
+                    "title": "Service",
+                    "translation": "  Serbisyo  ",
+                    "questions": [
+                        {
+                            "type": "scale",
+                            "text": "The Head of Office treats me with courtesy.",
+                            "translation": "  Ginatrato ako sang puno sang opisina nga may pagtahod.  ",
+                        },
+                        {
+                            "type": "scale",
+                            "text": "Question without translation",
+                            "translation": "   ",
+                        },
+                    ],
+                },
+                {
+                    "title": "Leadership",
+                    "translation": "   ",
+                    "questions": [{"type": "scale", "text": "Plain question"}],
+                },
+            ]
+        )
+        self.assertEqual(sections[0]["translation"], "Serbisyo")
+        self.assertIsNone(sections[1]["translation"])
+        self.assertEqual(
+            sections[0]["questions"][0]["translation"],
+            "Ginatrato ako sang puno sang opisina nga may pagtahod.",
+        )
+        self.assertIsNone(sections[0]["questions"][1]["translation"])
+        with self.assertRaises(ApiError):
+            validate_survey_payload(
+                [
+                    {
+                        "title": "Service",
+                        "translation": "x" * 1001,
+                        "questions": [{"type": "scale", "text": "Ok"}],
+                    }
+                ]
+            )
+        with self.assertRaises(ApiError):
+            validate_survey_payload(
+                [
+                    {
+                        "title": "Service",
+                        "questions": [
+                            {
+                                "type": "scale",
+                                "text": "Too long",
+                                "translation": "x" * 1001,
+                            }
+                        ],
+                    }
+                ]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
