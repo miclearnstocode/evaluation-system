@@ -1,6 +1,7 @@
 "use client";
 
 import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
+import QuestionTranslationTooltip from "../../components/question-translation-tooltip";
 import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 
@@ -10,6 +11,8 @@ type QuestionDraft = {
   id: string;
   serverId?: number;
   text: string;
+  translation: string;
+  hasTranslation: boolean;
   type: QuestionType;
   required: boolean;
   options: ChoiceDraft[];
@@ -19,7 +22,14 @@ type QuestionDraft = {
   minLabel: string;
   maxLabel: string;
 };
-type SectionDraft = { id: string; serverId?: number; title: string; questions: QuestionDraft[] };
+type SectionDraft = {
+  id: string;
+  serverId?: number;
+  title: string;
+  translation: string;
+  hasTranslation: boolean;
+  questions: QuestionDraft[];
+};
 type Survey = {
   id: number;
   title: string;
@@ -31,9 +41,11 @@ type SurveyDetail = Survey & {
   sections: {
     id: number;
     title: string;
+    translation?: string | null;
     questions: {
       id: number;
       question_text: string;
+      translation?: string | null;
       type: QuestionType;
       required: boolean;
       options: { id: number; label: string; points: number | string }[];
@@ -53,6 +65,8 @@ function createQuestion(): QuestionDraft {
   return {
     id: crypto.randomUUID(),
     text: "",
+    translation: "",
+    hasTranslation: false,
     type: "scale",
     required: false,
     options: [{ label: "Option 1", points: 1 }, { label: "Option 2", points: 1 }],
@@ -65,16 +79,20 @@ function createQuestion(): QuestionDraft {
 }
 
 function createSection(title = "Untitled section"): SectionDraft {
-  return { id: crypto.randomUUID(), title, questions: [createQuestion()] };
+  return { id: crypto.randomUUID(), title, translation: "", hasTranslation: false, questions: [createQuestion()] };
 }
 
 function initialSections(): SectionDraft[] {
   return [{
     id: "section-1",
     title: "Questions",
+    translation: "",
+    hasTranslation: false,
     questions: [{
       id: "question-1",
       text: "",
+      translation: "",
+      hasTranslation: false,
       type: "scale",
       required: false,
       options: [{ label: "Option 1", points: 1 }, { label: "Option 2", points: 1 }],
@@ -178,7 +196,10 @@ function SurveyPreview({
               </span>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Section {sectionIndex + 1}</p>
-                <h3 className="text-base font-semibold text-[#0C356A]">{section.title || "Untitled section"}</h3>
+                <h3 className="text-base font-semibold text-[#0C356A]">
+                  {section.title || "Untitled section"}
+                  <QuestionTranslationTooltip translation={section.hasTranslation ? section.translation : null} />
+                </h3>
               </div>
             </div>
           )}
@@ -187,6 +208,7 @@ function SurveyPreview({
               <h4 className="text-[15px] font-semibold text-slate-800">
                 {question.text || `Question ${questionIndex + 1}`}
                 {question.required && <span className="ml-1 text-red-600" aria-label="required">*</span>}
+                <QuestionTranslationTooltip translation={question.hasTranslation ? question.translation : null} />
               </h4>
               {question.type === "single_choice" || question.type === "multi_choice" ? (
                 <div className="mt-4 space-y-2.5">
@@ -268,10 +290,14 @@ export default function SurveyBuilderPage() {
         id: crypto.randomUUID(),
         serverId: section.id,
         title: section.title,
+        translation: section.translation ?? "",
+        hasTranslation: Boolean(section.translation?.trim()),
         questions: section.questions.map((question) => ({
           id: crypto.randomUUID(),
           serverId: question.id,
           text: question.question_text,
+          translation: question.translation ?? "",
+          hasTranslation: Boolean(question.translation?.trim()),
           type: question.type,
           required: question.required,
           options: question.options.map((option) => ({
@@ -348,7 +374,7 @@ export default function SurveyBuilderPage() {
     };
   }, []);
 
-  function updateSection(sectionId: string, patch: Partial<Pick<SectionDraft, "title">>) {
+  function updateSection(sectionId: string, patch: Partial<Pick<SectionDraft, "title" | "translation" | "hasTranslation">>) {
     setSections((current) =>
       current.map((section) => section.id === sectionId ? { ...section, ...patch } : section),
     );
@@ -446,9 +472,11 @@ export default function SurveyBuilderPage() {
           sections: sections.map((section) => ({
             id: section.serverId,
             title: section.title,
+            translation: section.hasTranslation ? section.translation.trim() || null : null,
             questions: section.questions.map((question) => ({
               id: question.serverId,
               text: question.text,
+              translation: question.hasTranslation ? question.translation.trim() || null : null,
               type: question.type,
               required: question.required,
               options: ["single_choice", "multi_choice"].includes(question.type)
@@ -612,37 +640,65 @@ export default function SurveyBuilderPage() {
           {sections.map((section, sectionIndex) => (
             <section key={section.id} className="space-y-4 rounded-3xl border border-slate-200 bg-slate-100/70 p-4 sm:p-5">
               {/* Section header */}
-              <div className="flex flex-wrap items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-capsu-banner-start to-capsu-banner-end text-sm font-bold text-white shadow-sm">
-                  {sectionIndex + 1}
-                </span>
-                <label className="min-w-48 flex-1 text-sm font-semibold text-slate-700">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Section title</span>
-                  <input
-                    required
-                    maxLength={200}
-                    value={section.title}
-                    onChange={(event) => updateSection(section.id, { title: event.target.value })}
-                    className={fieldClassName}
-                  />
-                </label>
-                <span className="mt-6 whitespace-nowrap rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 ring-1 ring-teal-600/15">
-                  Max: {displayScore(section.questions.reduce(
-                    (total, question) => total + questionMaximumScore(question),
-                    0,
-                  ))} pts
-                </span>
-                {sections.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setSections((current) => current.filter((item) => item.id !== section.id))}
-                    aria-label={`Remove section ${sectionIndex + 1}`}
-                    className={`${actionBtn} mt-6 border-red-200 text-red-700 hover:bg-red-50`}
-                  >
-                    <TrashIcon className="h-3.5 w-3.5" />
-                    Remove
-                  </button>
-                )}
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                <div className="flex flex-wrap items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-capsu-banner-start to-capsu-banner-end text-sm font-bold text-white shadow-sm">
+                    {sectionIndex + 1}
+                  </span>
+                  <div className="min-w-48 flex-1">
+                    <label className="block text-sm font-semibold text-slate-700">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Section title</span>
+                      <input
+                        required
+                        maxLength={200}
+                        value={section.title}
+                        onChange={(event) => updateSection(section.id, { title: event.target.value })}
+                        className={fieldClassName}
+                      />
+                    </label>
+                    <label className="mt-2.5 inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={section.hasTranslation}
+                        onChange={(event) => updateSection(section.id, {
+                          hasTranslation: event.target.checked,
+                          ...(event.target.checked ? {} : { translation: "" }),
+                        })}
+                        className="h-4 w-4 rounded accent-[#0047AB]"
+                      />
+                      Add translation for section title
+                    </label>
+                    {section.hasTranslation && (
+                      <label className="mt-3 block text-xs font-semibold text-slate-600">
+                        Section title translation
+                        <input
+                          maxLength={1000}
+                          value={section.translation}
+                          onChange={(event) => updateSection(section.id, { translation: event.target.value })}
+                          placeholder="Enter translation for this section title"
+                          className={fieldClassName}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <span className="mt-6 whitespace-nowrap rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 ring-1 ring-teal-600/15">
+                    Max: {displayScore(section.questions.reduce(
+                      (total, question) => total + questionMaximumScore(question),
+                      0,
+                    ))} pts
+                  </span>
+                  {sections.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setSections((current) => current.filter((item) => item.id !== section.id))}
+                      aria-label={`Remove section ${sectionIndex + 1}`}
+                      className={`${actionBtn} mt-6 border-red-200 text-red-700 hover:bg-red-50`}
+                    >
+                      <TrashIcon className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
 
               {section.questions.map((question, questionIndex) => {
@@ -672,6 +728,33 @@ export default function SurveyBuilderPage() {
                           {questionTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
                         </select>
                       </label>
+                    </div>
+
+                    <div className="mt-3">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={question.hasTranslation}
+                          onChange={(event) => updateQuestion(section.id, question.id, {
+                            hasTranslation: event.target.checked,
+                            ...(event.target.checked ? {} : { translation: "" }),
+                          })}
+                          className="h-4 w-4 rounded accent-[#0047AB]"
+                        />
+                        Add translation for question
+                      </label>
+                      {question.hasTranslation && (
+                        <label className="mt-3 block text-sm font-semibold text-slate-700">
+                          Question translation
+                          <input
+                            maxLength={1000}
+                            value={question.translation}
+                            onChange={(event) => updateQuestion(section.id, question.id, { translation: event.target.value })}
+                            placeholder="Enter translation for this question"
+                            className={fieldClassName}
+                          />
+                        </label>
+                      )}
                     </div>
 
                     {isChoice && (

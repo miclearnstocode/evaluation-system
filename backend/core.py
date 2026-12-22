@@ -181,17 +181,25 @@ def validate_survey_payload(payload: Any) -> list[dict[str, Any]]:
         if not isinstance(section, dict):
             raise ApiError("Each section must be an object.")
         title = str(section.get("title", "")).strip()
+        raw_section_translation = section.get("translation")
+        section_translation = str(raw_section_translation).strip() if raw_section_translation is not None else ""
         questions = section.get("questions")
         if not title or len(title) > 200 or not isinstance(questions, list):
             raise ApiError("Each section needs a title and a question list.")
+        if len(section_translation) > 1000:
+            raise ApiError("Section translation must be 1000 characters or fewer.")
         clean_questions = []
         for item in questions:
             if not isinstance(item, dict):
                 raise ApiError("Each question must be an object.")
             text = str(item.get("text", "")).strip()
+            raw_translation = item.get("translation")
+            translation = str(raw_translation).strip() if raw_translation is not None else ""
             question_type = item.get("type")
             if not text or len(text) > 500 or question_type not in QUESTION_TYPES:
                 raise ApiError("Each question needs valid text and a supported type.")
+            if len(translation) > 1000:
+                raise ApiError("Question translation must be 1000 characters or fewer.")
             if IDENTIFYING_QUESTION.search(text):
                 raise ApiError("Surveys cannot ask for identifying information.")
             options = item.get("options", [])
@@ -234,6 +242,7 @@ def validate_survey_payload(payload: Any) -> list[dict[str, Any]]:
                 {
                     "id": item.get("id") if isinstance(item.get("id"), int) and item["id"] > 0 else None,
                     "text": text,
+                    "translation": translation or None,
                     "type": question_type,
                     "required": bool(item.get("required", False)),
                     "options": options,
@@ -247,6 +256,7 @@ def validate_survey_payload(payload: Any) -> list[dict[str, Any]]:
         normalized.append({
             "id": section.get("id") if isinstance(section.get("id"), int) and section["id"] > 0 else None,
             "title": title,
+            "translation": section_translation or None,
             "questions": clean_questions,
         })
     if not any(section["questions"] for section in normalized):
@@ -357,7 +367,7 @@ def _load_survey(
         raise ApiError("Survey not found.", 404)
     sections = fetch_all(
         cursor,
-        "SELECT s.id, s.title, s.sort_order FROM sections s "
+        "SELECT s.id, s.title, s.translation, s.sort_order FROM sections s "
         "WHERE s.survey_id = %s AND EXISTS ("
         "SELECT 1 FROM questions q WHERE q.section_id = s.id AND q.survey_id = s.survey_id AND q.is_archived = 0"
         ") ORDER BY s.sort_order, s.id",
@@ -367,7 +377,7 @@ def _load_survey(
         score_column = ", weight AS score_weight" if include_scoring else ""
         questions = fetch_all(
             cursor,
-            "SELECT id, question_type AS type, prompt AS question_text, is_required AS required, "
+            "SELECT id, question_type AS type, prompt AS question_text, translation, is_required AS required, "
             "sort_order, scale_min, scale_max, min_label, max_label"
             f"{score_column} "
             "FROM questions WHERE section_id = %s AND survey_id = %s AND is_archived = 0 ORDER BY sort_order, id",
@@ -390,21 +400,22 @@ def _load_survey(
 def _insert_survey_content(cursor: Any, survey_id: int, sections: list[dict[str, Any]]) -> None:
     for section_order, section in enumerate(sections):
         cursor.execute(
-            "INSERT INTO sections (survey_id, title, sort_order) VALUES (%s, %s, %s)",
-            (survey_id, section["title"], section_order),
+            "INSERT INTO sections (survey_id, title, translation, sort_order) VALUES (%s, %s, %s, %s)",
+            (survey_id, section["title"], section.get("translation"), section_order),
         )
         section_id = cursor.lastrowid
         for question_order, question in enumerate(section["questions"]):
             cursor.execute(
                 "INSERT INTO questions "
-                "(survey_id, section_id, question_type, prompt, is_required, sort_order, scale_min, scale_max, "
+                "(survey_id, section_id, question_type, prompt, translation, is_required, sort_order, scale_min, scale_max, "
                 "weight, min_label, max_label) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     survey_id,
                     section_id,
                     question["type"],
                     question["text"],
+                    question.get("translation"),
                     question["required"],
                     question_order,
                     question["scale_min"],
@@ -441,13 +452,13 @@ def _update_survey_content(cursor: Any, survey_id: int, sections: list[dict[str,
         if existing_section:
             section_id = existing_section["id"]
             cursor.execute(
-                "UPDATE sections SET title = %s, sort_order = %s WHERE id = %s",
-                (section["title"], section_order, section_id),
+                "UPDATE sections SET title = %s, translation = %s, sort_order = %s WHERE id = %s",
+                (section["title"], section.get("translation"), section_order, section_id),
             )
         else:
             cursor.execute(
-                "INSERT INTO sections (survey_id, title, sort_order) VALUES (%s, %s, %s)",
-                (survey_id, section["title"], section_order),
+                "INSERT INTO sections (survey_id, title, translation, sort_order) VALUES (%s, %s, %s, %s)",
+                (survey_id, section["title"], section.get("translation"), section_order),
             )
             section_id = cursor.lastrowid
 
@@ -465,7 +476,7 @@ def _update_survey_content(cursor: Any, survey_id: int, sections: list[dict[str,
             if existing_question:
                 question_id = existing_question["id"]
                 cursor.execute(
-                    "UPDATE questions SET section_id = %s, question_type = %s, prompt = %s, "
+                    "UPDATE questions SET section_id = %s, question_type = %s, prompt = %s, translation = %s, "
                     "is_required = %s, sort_order = %s, scale_min = %s, scale_max = %s, "
                     "weight = %s, min_label = %s, max_label = %s, is_archived = 0 "
                     "WHERE id = %s",
@@ -473,6 +484,7 @@ def _update_survey_content(cursor: Any, survey_id: int, sections: list[dict[str,
                         section_id,
                         question["type"],
                         question["text"],
+                        question.get("translation"),
                         question["required"],
                         question_order,
                         question["scale_min"],
@@ -486,14 +498,15 @@ def _update_survey_content(cursor: Any, survey_id: int, sections: list[dict[str,
             else:
                 cursor.execute(
                     "INSERT INTO questions "
-                    "(survey_id, section_id, question_type, prompt, is_required, sort_order, scale_min, scale_max, "
+                    "(survey_id, section_id, question_type, prompt, translation, is_required, sort_order, scale_min, scale_max, "
                     "weight, min_label, max_label) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (
                         survey_id,
                         section_id,
                         question["type"],
                         question["text"],
+                        question.get("translation"),
                         question["required"],
                         question_order,
                         question["scale_min"],

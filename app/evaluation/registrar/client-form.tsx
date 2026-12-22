@@ -7,6 +7,7 @@ import Link from "next/link";
 import { apiFetch, apiUrl, ApiRequestError } from "../../lib/api";
 import { queueDiagnostic } from "../../lib/issue-diagnostics";
 import EvaluatorHeader from "../evaluator-header";
+import QuestionTranslationTooltip from "../../components/question-translation-tooltip";
 import { useWalkthroughAction } from "../../components/walkthrough";
 import { groupEvaluationSections, type EvaluationModule as GroupedModule } from "../evaluation-modules";
 
@@ -19,6 +20,7 @@ type Question = {
   id: number;
   type: "scale" | "rating" | "single_choice" | "multi_choice" | "yes_no" | "text";
   question_text: string;
+  translation?: string | null;
   required: boolean;
   scale_min: number | null;
   scale_max: number | null;
@@ -30,6 +32,7 @@ type Question = {
 type Section = {
   id: number;
   title: string;
+  translation?: string | null;
   questions: Question[];
 };
 
@@ -587,6 +590,7 @@ export default function EvaluationForm({
             {required ? (
               <span className="ml-1 text-red-600" aria-label="required">*</span>
             ) : null}
+            <QuestionTranslationTooltip translation={question.translation} />
           </h4>
           {isAnswered(current) && (
             <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700 ring-1 ring-teal-600/20">
@@ -1086,6 +1090,7 @@ export default function EvaluationForm({
                         <section key={section.id} className="px-4 py-5 sm:px-8 sm:py-7" aria-labelledby={`evaluation-section-${section.id}`}>
                           <h3 id={`evaluation-section-${section.id}`} className="mb-5 text-base font-semibold text-[#0C356A]">
                             {section.title}
+                            <QuestionTranslationTooltip translation={section.translation} />
                           </h3>
                           <div className="divide-y divide-slate-100">
                             {section.questions.map(renderQuestion)}
