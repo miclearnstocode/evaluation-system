@@ -141,7 +141,7 @@ function ModuleMeanScores({
           <p className="mt-2 text-sm text-slate-600">No satisfaction ratings available.</p>
         ) : (
           <div className="mt-4 flex flex-wrap items-center gap-5">
-            <svg aria-hidden="true" viewBox="0 0 112 112" className="size-[112px] shrink-0">
+            <svg aria-hidden="true" viewBox="0 0 112 112" className="size-28 shrink-0">
               <circle cx="56" cy="56" r="49" fill="none" stroke="#e2e8f0" strokeWidth="14" />
               {satisfactionFill > 0 && (
                 <circle cx="56" cy="56" r="49" fill="none" stroke="#0047AB" strokeWidth="14"
@@ -344,7 +344,7 @@ export function SubmissionsOverview() {
           ) : filteredTargets.length === 0 ? (
             <p className="px-5 py-5 text-sm text-slate-600">No targets match “{targetSearch.trim()}”.</p>
           ) : (
-            <ul id="review-target-list" className="min-h-0 max-h-[calc(100vh_-_9rem)] flex-1 space-y-1 overflow-y-auto p-2">
+            <ul id="review-target-list" className="min-h-0 max-h-[calc(100vh-9rem)] flex-1 space-y-1 overflow-y-auto p-2">
               {filteredTargets.map((target) => {
                 const isSelected = String(target.id) === targetId;
                 return (

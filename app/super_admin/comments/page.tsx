@@ -168,7 +168,7 @@ export default function SuperAdminCommentsPage() {
 
   const cycle = options?.cycles.find(item => String(item.id) === cycleId) ?? options?.cycles[0];
   const offices = options?.targets.filter(item => cycle?.target_ids.includes(item.id)) ?? [];
-  const office = offices.find(item => String(item.id) === targetId) ?? offices[0];
+  const office = offices.find(item => String(item.id) === targetId);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -188,7 +188,7 @@ export default function SuperAdminCommentsPage() {
             key={cycle.id}
             id="comments-office-search"
             label="Office"
-            value={String(office?.id ?? "")}
+            value={targetId}
             options={offices.map(item => ({
               value: String(item.id),
               label: item.name,
@@ -198,13 +198,18 @@ export default function SuperAdminCommentsPage() {
             }))}
             onChange={setTargetId}
             disabled={!offices.length}
-            placeholder={offices.length ? "Search by office or office head" : "No offices available"}
+            placeholder={offices.length ? "Search office or head" : "No offices available"}
             emptyMessage="No offices match that keyword."
           />
         </section>
       )}
       {cycle && office && (
         <OfficeComments key={`${cycle.id}:${office.id}`} cycleId={cycle.id} office={office} />
+      )}
+      {cycle && !office && (
+        <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
+          {offices.length ? "Select an office to view its comments." : "No offices are available for this cycle."}
+        </p>
       )}
     </div>
   );

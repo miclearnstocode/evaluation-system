@@ -76,9 +76,7 @@ export default function SuperAdminResultsPage() {
         if (availableCycles.length) {
           const firstCycleId = String(availableCycles[0].id);
           setCycleId(firstCycleId);
-          const firstTarget = data.targets.find((target) => availableCycles[0].target_ids.includes(target.id));
-          setTargetId(firstTarget ? String(firstTarget.id) : "");
-          setLoadingResults(Boolean(firstTarget));
+          setLoadingResults(false);
         }
       })
       .catch((requestError: Error) => {
@@ -225,13 +223,11 @@ export default function SuperAdminResultsPage() {
             value={cycleId}
             onChange={(event) => {
               const nextCycleId = event.target.value;
-              const nextCycle = cycles.find((cycle) => String(cycle.id) === nextCycleId);
-              const nextTargets = targets.filter((target) => nextCycle?.target_ids.includes(target.id));
               setCycleId(nextCycleId);
-              setTargetId(nextTargets.length ? String(nextTargets[0].id) : "");
+              setTargetId("");
               setResults(null);
               setModulePage(0);
-              setLoadingResults(Boolean(nextTargets.length));
+              setLoadingResults(false);
               setError("");
             }}
             disabled={loadingOptions}
@@ -256,7 +252,7 @@ export default function SuperAdminResultsPage() {
               setError("");
             }}
             disabled={!availableTargets.length}
-            placeholder={availableTargets.length ? "Search by office, type, or campus" : "No evaluated targets in this cycle"}
+            placeholder={availableTargets.length ? "Search office or head" : "No evaluated targets in this cycle"}
             emptyMessage="No targets match that keyword."
           />
         )}
