@@ -69,6 +69,7 @@ Administrators can view office-level mean scores only. Super administrators can 
 - `GET /api/admin/standing` (aggregate mean for admins; section and evaluator means for super admins)
 - Super-admin accounts are results-only: `/super_admin/standing` and `/super_admin/results`.
 - `GET /api/admin/results/options` and `/api/admin/results` provide the cycle and target selections and detailed results for super admins.
+- `GET /api/admin/super-admin/comment-analysis` provides local sentiment and topic analysis of visible comments during open or closed cycles.
 - `GET/POST/PUT /api/admin/surveys` plus publish; survey edits update the same survey row
 - `GET/POST /api/admin/cycles` plus rule, open, and close actions
 - `GET /api/evaluator/targets`, `GET /api/evaluator/targets/{id}/form`
@@ -97,6 +98,28 @@ The admin database account needs the permissions required by admin endpoints, in
 Survey scoring is configurable: scale/rating and Yes answers use the selected value multiplied by the question weight; choice questions use configured option points; text answers are unscored. Section scores are summed for the total, and the mean is the total divided by the number of sections.
 
 The survey builder creates question sets only. Evaluation cycles can include every active target, but evaluators can open and submit only targets assigned to them as `member` in `user_office_assignments`. No additional profile, campus, or cycle-target eligibility rules are applied.
+
+### Local comment analysis
+
+Super admins can analyze the comments shown in the comments view during an open cycle or after it closes. No approval or pending state is used to filter analysis. Sentiment inference uses the locally run `tabularisai/multilingual-sentiment-analysis` model; recurring themes are extracted with an unsupervised TF-IDF/NMF topic model fitted in memory to those comments. The API returns aggregate labels, keywords, and counts only; comment text and per-comment predictions are not persisted. The sentiment model is multilingual and includes Tagalog, but predictions are estimates and should not be used as decisions about individuals.
+
+The pretrained model is downloaded from Hugging Face when first requested and cached on the backend host; comment text is never sent to Hugging Face or another external inference API. The sentiment model is licensed CC BY-NC 4.0: retain the attribution shown in the comments view and confirm this license is appropriate before any commercial deployment. This feature performs local inference, not custom training on CAPSU data. Custom fine-tuning would require an approved, labeled comment dataset.
+
+To download and initialize the pinned model before the first analysis request, run `python -m backend.comment_analysis` from the repository root after installing backend requirements.
+
+The code pins inference to revision `eea032081f8d247b4303ef3565e7cec1b6f201c9`. Cite the model as follows:
+
+```bibtex
+@misc{tabularisai2025multilingualsentiment,
+  author    = {Vadim Borisov and Samuel Gyamfi and Richard H. Schreiber},
+  title     = {Multilingual Sentiment Analysis},
+  year      = {2025},
+  doi       = {10.57967/hf/5968},
+  url       = {https://huggingface.co/tabularisai/multilingual-sentiment-analysis},
+  publisher = {Hugging Face},
+  note      = {Revision 69afb83}
+}
+```
 
 Disable access/request logging for `/api/evaluator/submit` at every production proxy and server layer, and do not log its body, IP, user agent, or authenticated user. Restrict MySQL logs and backups. These controls reduce linkage but do not prevent timing correlation by a fully privileged server or database operator. Individual results are released after the first response as configured; free-text answers may identify their author by content, so email addresses are redacted before results are returned.
 

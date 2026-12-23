@@ -650,6 +650,46 @@ class AdminResultsTests(unittest.TestCase):
             {"question": "Additional comments", "body": "Please contact me at [email redacted]"},
         ])
 
+    def test_comment_analysis_uses_visible_comments_during_open_cycle(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = ResultsConnection()
+        report = result_report(comments=[
+            result_comment("Approved feedback", status="approved"),
+            result_comment("Pending feedback", status="pending"),
+            result_comment("Hidden feedback", status="hidden"),
+        ])
+        analysis = {
+            "comment_count": 2,
+            "sentiment": [{"label": "Positive", "count": 2, "percentage": 100.0}],
+            "themes": [],
+        }
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.core._current_user", return_value={"id": 1, "role": "super_admin"}), patch(
+            "backend.routes.admin.connection", fake_connection
+        ), patch(
+            "backend.routes.admin.load_result_cycle", return_value={"id": 3, "status": "open"}
+        ), patch(
+            "backend.routes.admin._load_cycle_target", return_value={"target_name": "Office Alpha"}
+        ), patch(
+            "backend.routes.admin.compute_target_results", return_value=report
+        ), patch(
+            "backend.routes.admin.analyze_comments", return_value=analysis
+        ) as analyze, patch("backend.routes.admin._audit"):
+            client = app.test_client()
+            with client.session_transaction() as session:
+                session["user_id"] = 1
+            response = client.get(
+                "/api/admin/super-admin/comment-analysis?cycle_id=3&target_id=9"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), analysis)
+        analyze.assert_called_once_with(["Approved feedback", "Pending feedback"])
+
     def test_super_admin_office_comments_route_requires_super_admin(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         with patch(

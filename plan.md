@@ -29,7 +29,7 @@ Rules that keep this true:
 - Comments from the same person are never grouped (no response id).
 - No logging on the submit route: no IP, user agent, user id, or request body.
 - Results are released only after the cycle closes, so nobody can compare tallies before and after one submission.
-- A minimum count **k** (default 5) is required before any result, breakdown, or comment list is shown.
+- There is no minimum response or comment count for releasing results.
 - Submissions are final: no edit, no delete, no server-side drafts (drafts stay in the browser).
 - No identifying fields in surveys: no name, email, ID number, date of birth, or file upload questions.
 
@@ -93,7 +93,7 @@ A cycle ties a published survey to a set of targets and a time window.
 1. Pick the survey, targets (offices and administrators), and opens_at and closes_at.
 2. Review or edit the eligibility rules.
 3. Open the cycle. During the cycle the super admin sees participation counts only (for example, 37 of 120 eligible), never names and never results.
-4. At close, results and comments become available, subject to k.
+4. At close, results and comments become available.
 
 ## 7. Data model (MySQL)
 
@@ -243,7 +243,7 @@ entity_id VARCHAR(60) NULL,
 created_at DATETIME NOT NULL  
 );
 
-For a scale or rating question, option_key is the value picked (1 to 5). For choice questions, option_key is the option id. Yes or No uses 1 and 0. Evaluator campus is deliberately not stored on tallies. Add it only if the stakeholders need a per-campus breakdown, and keep the k rule on it.
+For a scale or rating question, option_key is the value picked (1 to 5). For choice questions, option_key is the option id. Yes or No uses 1 and 0. Evaluator campus is deliberately not stored on tallies. Add it only if the stakeholders need a per-campus breakdown.
 
 ## 8. Submission flow
 
@@ -305,8 +305,6 @@ The duplicate key on the ledger is what blocks a second submission. The submit e
 Release rules:
 
 - Only after the cycle status is closed.
-- Per target, the total response count must be at least k. Otherwise show not enough responses.
-- Any breakdown by evaluator group is hidden when that group has fewer than k responses.
 - Super admin sees aggregates and moderated comments only. No raw rows, no per-person export.
 - Every results view and export is written to admin_audit_log.
 
@@ -316,9 +314,8 @@ Results page: pick a cycle, then an office or administrator. For each question s
 - Text questions: the approved comments under that question.
 - Comparison across cycles and across offices.
 
-\-- k check  
-SELECT SUM(total) AS n FROM response_counts WHERE cycle_id = ? AND target_id = ?;  
-<br/>\-- distribution for one question  
+
+\-- distribution for one question
 SELECT option_key, SUM(cnt) AS cnt  
 FROM answer_tallies  
 WHERE cycle_id = ? AND target_id = ? AND question_id = ?  
@@ -333,12 +330,12 @@ WHERE cycle_id = ? AND target_id = ? AND question_id = ?;
 Comments are essential, so each one is stored against the question it answers, so the reader sees what it refers to.
 
 - A comment row has only: random UUID, cycle, target, question, text, and moderation status. No user, group, campus, timestamp, or response id.
-- Display after the cycle closes, only when the question has at least k approved comments, in random order, with no dates.
+- Display approved comments after the cycle closes, in random order, with no dates. There is no minimum comment count.
 - The super admin approves or hides each comment. Hide any comment that names a person or gives identifying details. Log each moderation action (comment id, action, admin), never the author, because the author is not known.
 - The form shows a warning under comment questions: do not include your name or details that could identify you.
 - Comment questions are optional by default.
 
-Comment text can still identify someone by its content. The k rule, moderation, random order, and the warning reduce this but cannot remove it. State this plainly to stakeholders.
+Comment text can still identify someone by its content. Moderation, random order, and the warning reduce this risk but cannot remove it. State this plainly to stakeholders.
 
 ## 11. Security hardening
 
@@ -349,7 +346,6 @@ Comment text can still identify someone by its content. The k rule, moderation, 
 | MySQL general log and binlog record writes with timing | Disable the general log. Restrict or disable the binlog. Restrict who can read either.                  |
 | Backups taken mid-cycle expose before and after states | Back up the results tables only after the cycle closes                                                  |
 | Super admin or DBA reading both stores                 | Separate database users (see below)                                                                     |
-| Small groups                                           | k rule on every result, breakdown, and comment list                                                     |
 | Drafts or edits require a link                         | No server drafts, no edits                                                                              |
 
 Database users:
@@ -370,7 +366,7 @@ Optional hardening for later: write tally increments and comments in random-dela
 GET /api/evaluator/targets  
 GET /api/evaluator/targets/{id}/form  
 POST /api/evaluator/submit (no logging, final)  
-<br/>GET /api/admin/results?cycle=&target= (closed cycles, k enforced)  
+<br/>GET /api/admin/results?cycle=&target= (closed cycles)
 GET /api/admin/comments?cycle=&target=&question=  
 POST /api/admin/comments/{id}/moderate  
 GET /api/admin/participation?cycle= (counts only)
@@ -381,7 +377,7 @@ GET /api/admin/participation?cycle= (counts only)
 2. **Survey builder.** Sections, question types, preview, publish and lock, clone for new version, blocked identifying fields.
 3. **Cycles and eligibility.** Windows, target selection, rule engine with default rules. Write tests for every row of the eligibility table in section 4.
 4. **Anonymous submission.** The transaction in section 8, answer validation, duplicate block, no-log route, database users.
-5. **Results and comments.** Close-cycle release, k enforcement, charts, comment moderation, audit log.
+5. **Results and comments.** Close-cycle release, charts, comment moderation, audit log.
 6. **Hardening and testing.**
    - Confirm no query or view joins participation to tallies or comments.
    - Check logs, backups, and exports contain no linkage.
@@ -392,7 +388,6 @@ GET /api/admin/participation?cycle= (counts only)
 
 ## 14. Open decisions
 
-- The value of k (suggested 5).
 - Whether campus evaluators can evaluate their own campus offices (assumed yes, configurable per cycle).
 - Whether central staff can evaluate central offices (assumed yes).
 - User data source: university import, SSO, or admin entry.
@@ -402,5 +397,5 @@ GET /api/admin/participation?cycle= (counts only)
 ## 15. Remaining risks
 
 - A person with full database and server access could still try timing correlation. The mitigations are date-only ledger, UUIDs, no logs, separate database users, and optional batching.
-- Comment text can identify its author by content. Moderation and k reduce, not remove, this.
+- Comment text can identify its author by content. Moderation reduces, but does not remove, this risk.
 - Trust drives honest answers. Show a short notice on the form explaining that answers are stored without the evaluator's identity.

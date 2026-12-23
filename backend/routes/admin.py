@@ -5,9 +5,11 @@ from flask import Blueprint, current_app
 
 if __package__ and "." in __package__:
     from ..core import *
+    from ..comment_analysis import CommentAnalysisUnavailable, analyze_comments
     from ..target_results import completion_percentage, compute_target_results, load_result_cycle
 else:
     from core import *
+    from comment_analysis import CommentAnalysisUnavailable, analyze_comments
     from target_results import completion_percentage, compute_target_results, load_result_cycle
 
 bp = Blueprint("admin_api", __name__)
@@ -1128,6 +1130,29 @@ def super_admin_office_comments():
         conn.commit()
         cursor.close()
     return jsonify(items=items, **_result_metadata(report))
+
+
+@bp.get("/api/admin/super-admin/comment-analysis")
+@require_role("super_admin")
+def super_admin_comment_analysis():
+    cycle_id = _positive_id(request.args.get("cycle_id"), "cycle_id")
+    target_id = _positive_id(request.args.get("target_id"), "target_id")
+    with connection() as conn:
+        cursor = conn.cursor(dictionary=True)
+        cycle = load_result_cycle(cursor, cycle_id)
+        if not _load_cycle_target(cursor, cycle_id, target_id):
+            raise ApiError("Target not found in this cycle.", 404)
+        report = compute_target_results(cursor, cycle_id, target_id, cycle=cycle)
+        comments = _result_comments(report)
+        _audit(cursor, request_user(), "analyze", "comment_analysis", f"{cycle_id}:{target_id}")
+        conn.commit()
+        cursor.close()
+
+    try:
+        analysis = analyze_comments([comment["body"] for comment in comments])
+    except CommentAnalysisUnavailable as error:
+        raise ApiError(str(error), 503) from None
+    return jsonify(**analysis)
 
 
 @bp.post("/api/admin/submissions/review")
