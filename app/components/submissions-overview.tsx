@@ -169,6 +169,7 @@ export function SubmissionsOverview() {
   const [targets, setTargets] = useState<Target[]>([]);
   const [cycleId, setCycleId] = useState("");
   const [targetId, setTargetId] = useState("");
+  const [targetSearch, setTargetSearch] = useState("");
   
   const [evaluators, setEvaluators] = useState<EvaluatorData[]>([]);
   const [officePercentage, setOfficePercentage] = useState<number | null>(null);
@@ -205,6 +206,15 @@ export function SubmissionsOverview() {
 
   const selectedCycle = cycles.find((cycle) => String(cycle.id) === cycleId);
   const availableTargets = targets.filter((target) => selectedCycle?.target_ids.includes(target.id));
+  const normalizedTargetSearch = targetSearch.trim().toLowerCase();
+  const filteredTargets = availableTargets.filter((target) =>
+    [
+      target.name,
+      TARGET_TYPE_LABELS[target.target_type],
+      targetSubtitle(target),
+      target.campus_name,
+    ].some((value) => value?.toLowerCase().includes(normalizedTargetSearch)),
+  );
   const submissionRequestKey = `${cycleId}:${targetId}`;
   const loadingSubmissions = Boolean(cycleId && targetId) && loadedSubmissionKey !== submissionRequestKey;
 
@@ -283,6 +293,7 @@ export function SubmissionsOverview() {
               const nextCycle = cycles.find((cycle) => String(cycle.id) === nextCycleId);
               const nextTarget = targets.find((target) => nextCycle?.target_ids.includes(target.id));
               resetSelection();
+              setTargetSearch("");
               setCycleId(nextCycleId);
               setTargetId(nextTarget ? String(nextTarget.id) : "");
             }}
@@ -300,21 +311,41 @@ export function SubmissionsOverview() {
         <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">{error}</p>
       )}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
-        <aside aria-labelledby="review-targets-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="grid items-stretch gap-6 xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
+        <aside aria-labelledby="review-targets-title" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
             <h2 id="review-targets-title" className="font-semibold text-[#0C356A]">Evaluation targets</h2>
             {selectedCycle && (
               <p className="mt-1 text-xs text-slate-600">{availableTargets.length} in this cycle</p>
             )}
           </div>
+          {availableTargets.length > 0 && (
+            <div className="space-y-2 border-b border-slate-200 p-3">
+              <label htmlFor="review-target-search" className="sr-only">Search evaluation targets</label>
+              <input
+                id="review-target-search"
+                type="search"
+                value={targetSearch}
+                onChange={(event) => setTargetSearch(event.target.value)}
+                placeholder="Search targets..."
+                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+              />
+              {normalizedTargetSearch && (
+                <p role="status" className="text-xs text-slate-600">
+                  Showing {filteredTargets.length} of {availableTargets.length} targets
+                </p>
+              )}
+            </div>
+          )}
           {availableTargets.length === 0 ? (
             <p className="px-5 py-5 text-sm text-slate-600">
               {loadingOptions ? "Loading targets…" : selectedCycle ? "This cycle has no evaluation targets." : "No cycle selected."}
             </p>
+          ) : filteredTargets.length === 0 ? (
+            <p className="px-5 py-5 text-sm text-slate-600">No targets match “{targetSearch.trim()}”.</p>
           ) : (
-            <ul className="max-h-64 space-y-1 overflow-y-auto p-2 xl:max-h-144">
-              {availableTargets.map((target) => {
+            <ul id="review-target-list" className="min-h-0 max-h-[calc(100vh_-_9rem)] flex-1 space-y-1 overflow-y-auto p-2">
+              {filteredTargets.map((target) => {
                 const isSelected = String(target.id) === targetId;
                 return (
                   <li key={target.id}>

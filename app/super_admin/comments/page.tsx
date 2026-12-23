@@ -4,6 +4,7 @@ import AdminLoadingSkeleton from "../../components/admin-loading-skeleton";
 import { useEffect, useState } from "react";
 import ReviewPageHeader from "../../components/review-page-header";
 import { apiFetch } from "../../lib/api";
+import SearchableSelect from "../../components/searchable-select";
 
 type Comment = { question: string; body: string };
 type CommentAnalysis = {
@@ -183,17 +184,23 @@ export default function SuperAdminCommentsPage() {
               {options?.cycles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
-          <label className="min-w-0 text-sm font-semibold text-slate-700">
-            Office
-            <select value={office?.id ?? ""} onChange={event => setTargetId(event.target.value)} disabled={!offices.length} className={selectClass}>
-              {!offices.length && <option value="">No offices available</option>}
-              {offices.map(item => (
-                <option key={item.id} value={item.id}>
-                  {[item.name, item.office_head_name?.trim()].filter(Boolean).join(" - ")}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SearchableSelect
+            key={cycle.id}
+            id="comments-office-search"
+            label="Office"
+            value={String(office?.id ?? "")}
+            options={offices.map(item => ({
+              value: String(item.id),
+              label: item.name,
+              selectedLabel: [item.name, item.office_head_name?.trim()].filter(Boolean).join(" - "),
+              description: item.office_head_name?.trim() || undefined,
+              searchText: `${item.name} ${item.office_head_name?.trim() ?? ""}`,
+            }))}
+            onChange={setTargetId}
+            disabled={!offices.length}
+            placeholder={offices.length ? "Search by office or office head" : "No offices available"}
+            emptyMessage="No offices match that keyword."
+          />
         </section>
       )}
       {cycle && office && (

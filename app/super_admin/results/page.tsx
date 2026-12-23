@@ -6,6 +6,7 @@ import { apiFetch, refreshWhileVisible } from "../../lib/api";
 import { getTargetLocationLabel, TARGET_TYPE_LABELS, type TargetType } from "../../lib/targets";
 import CycleReport from "./cycle-report";
 import ReviewPageHeader from "../../components/review-page-header";
+import SearchableSelect from "../../components/searchable-select";
 
 type Cycle = { id: number; name: string; status: string; target_ids: number[] };
 type Target = { id: number; name: string; target_type: TargetType; campus_name: string | null; is_central: boolean | number };
@@ -111,6 +112,20 @@ export default function SuperAdminResultsPage() {
   const availableTargets = useMemo(
     () => targets.filter((target) => selectedCycle?.target_ids.includes(target.id)),
     [targets, selectedCycle],
+  );
+  const targetOptions = useMemo(
+    () => availableTargets.map((target) => {
+      const type = TARGET_TYPE_LABELS[target.target_type];
+      const location = getTargetLocationLabel(target.campus_name, Boolean(target.is_central));
+      return {
+        value: String(target.id),
+        label: target.name,
+        selectedLabel: `${type}: ${target.name} — ${location}`,
+        description: `${type} · ${location}`,
+        searchText: `${type} ${target.name} ${target.campus_name ?? ""} ${location}`,
+      };
+    }),
+    [availableTargets],
   );
 
   useEffect(() => {
@@ -227,28 +242,23 @@ export default function SuperAdminResultsPage() {
           </select>
         </label>
         {view === "office" && (
-          <label className="min-w-0 text-sm font-semibold text-slate-700">
-            Office or evaluation target
-            <select
-              value={targetId}
-              onChange={(event) => {
-                setTargetId(event.target.value);
-                setResults(null);
-                setModulePage(0);
-                setLoadingResults(Boolean(event.target.value));
-                setError("");
-              }}
-              disabled={!availableTargets.length}
-              className={filterClassName}
-            >
-              <option value="">{cycleId && !availableTargets.length ? "No evaluated targets in this cycle" : "Select a target"}</option>
-              {availableTargets.map((target) => (
-                <option key={target.id} value={target.id}>
-                  {TARGET_TYPE_LABELS[target.target_type]}: {target.name} — {getTargetLocationLabel(target.campus_name, Boolean(target.is_central))}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SearchableSelect
+            key={cycleId}
+            id="results-target-search"
+            label="Office or evaluation target"
+            value={targetId}
+            options={targetOptions}
+            onChange={(nextTargetId) => {
+              setTargetId(nextTargetId);
+              setResults(null);
+              setModulePage(0);
+              setLoadingResults(Boolean(nextTargetId));
+              setError("");
+            }}
+            disabled={!availableTargets.length}
+            placeholder={availableTargets.length ? "Search by office, type, or campus" : "No evaluated targets in this cycle"}
+            emptyMessage="No targets match that keyword."
+          />
         )}
       </section>
 
