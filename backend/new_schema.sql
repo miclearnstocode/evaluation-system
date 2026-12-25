@@ -132,13 +132,13 @@ INSERT INTO directors (code, title) VALUES
 ('DIR_INTERNATIONAL', 'International and National Affairs'),
 ('DIR_ALUMNI', 'Alumni and Community Affairs'),
 ('DIR_ECO', 'Eco Tourism, Landholdings & Physical Resources'),
-('DIR_IPMO', 'Intellectual Property Management Office (IPMO)'),
 ('DIR_HRDT', 'Human Resource Training and Development (HRDT)');
 
 -- RDE Directors
 INSERT INTO rde_directors (code, title) VALUES 
 ('RDE_RESEARCH', 'Research Office'),
-('RDE_EXTENSION', 'Extension Office');
+('RDE_EXTENSION', 'Extension Office'),
+('IPMO', 'Intellectual Property Management Office (IPMO)');
 
 -- RDE Center Directors
 INSERT INTO rde_center_directors (code, title) VALUES 
@@ -148,5 +148,5 @@ INSERT INTO rde_center_directors (code, title) VALUES
 ('RDE_SSRDC', 'Social Science Research Development Center (SSRDC)'),
 ('RDE_LRDC', 'Livestock Research & Development Center (LRDC)'),
 ('RDE_COCORDC', 'Coconut Research Development Center (COCORDC)'),
-('RDE_MATEC', 'Machinery and Agricultural Technology Engineering Center (MATEC)');s
+('RDE_MATEC', 'Machinery and Agricultural Technology Engineering Center (MATEC)');
 
