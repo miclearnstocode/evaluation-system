@@ -37,6 +37,7 @@ yarn-error.log*
 backend/client_secret.json
 issue-reports.sqlite3*
 /notes.txt
+/restart.txt
 
 # vercel
 .vercel
