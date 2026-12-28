@@ -36,6 +36,7 @@ yarn-error.log*
 !backend/.env.example
 backend/client_secret.json
 issue-reports.sqlite3*
+/notes.txt
 
 # vercel
 .vercel
