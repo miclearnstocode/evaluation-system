@@ -416,7 +416,8 @@ def registration_options():
         supervisors=[],
     )
 
-ROSTER_CAMPUS_ROLES = {"teaching_faculty", "student_leader"}
+CENTRAL_OFFICE_ROLES = {"director", "vice_president", "head_of_office"}
+CAMPUS_BOUND_ROLES = set(POSITION_ROLE_CODES) - CENTRAL_OFFICE_ROLES
 
 
 def _roster_campus(cursor, email):
@@ -424,9 +425,15 @@ def _roster_campus(cursor, email):
         cursor,
         "SELECT u.first_name, u.last_name, c.id AS campus_id, c.location_code "
         "FROM users_counter u LEFT JOIN campuses c "
-        "ON TRIM(u.campus) IN (c.name, c.code, c.location_code) "
+        "ON (TRIM(u.campus) IN (c.name, c.code, c.location_code) "
+        "OR REPLACE(REPLACE(REPLACE(LOWER(TRIM(u.campus)), 'main / ', ''), ' city', ''), ' campus', '') IN ("
+        "REPLACE(REPLACE(REPLACE(LOWER(TRIM(c.name)), 'main / ', ''), ' city', ''), ' campus', ''), "
+        "REPLACE(REPLACE(REPLACE(LOWER(TRIM(c.code)), 'main / ', ''), ' city', ''), ' campus', ''), "
+        "REPLACE(REPLACE(REPLACE(LOWER(TRIM(c.location_code)), 'main / ', ''), ' city', ''), ' campus', ''))) "
         "AND u.status = 'Active' AND c.active = 1 AND c.id <> 28 "
         "WHERE u.email = %s "
+        "ORDER BY CASE WHEN TRIM(u.campus) IN (c.name, c.code, c.location_code) "
+        "THEN 0 ELSE 1 END "
         "LIMIT 1",
         (email,),
     )
@@ -449,6 +456,7 @@ def registration_campus():
         raise ApiError("Your roster record does not specify an active campus. Contact your administrator.", 409)
     return jsonify(
         location_code=roster["location_code"] if roster else None,
+        roster_record_found=roster is not None,
         position_role=allowed_roles[0] if len(allowed_roles) == 1 else None,
         allowed_position_roles=allowed_roles,
     )
@@ -534,8 +542,8 @@ def register():
             if not campus:
                 raise ApiError("Select a valid campus or office location.")
             roster = _roster_campus(cursor, normalized_email)
-            if position_role in ROSTER_CAMPUS_ROLES:
-                if campus["id"] == 28:
+            if position_role in CAMPUS_BOUND_ROLES:
+                if position_role in {"teaching_faculty", "student_leader"} and campus["id"] == 28:
                     raise ApiError("Select a campus outside Central Office.")
                 if roster is not None:
                     if roster["campus_id"] is None:

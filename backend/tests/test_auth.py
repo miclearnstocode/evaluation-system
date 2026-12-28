@@ -48,9 +48,17 @@ class GoogleSignInTests(unittest.TestCase):
             campus = self.client.get("/api/auth/registration-campus")
             self.assertEqual(campus.get_json(), {
                 "location_code": "MAIN",
+                "roster_record_found": True,
                 "position_role": "student_leader",
                 "allowed_position_roles": ["student_leader"],
             })
+            roster_query = next(
+                query for query, _ in db.db_cursor.executed if "FROM users_counter" in query
+            )
+            self.assertIn("REPLACE(REPLACE(REPLACE(LOWER(TRIM(u.campus))", roster_query)
+            self.assertIn("'main / '", roster_query)
+            self.assertIn("LOWER(TRIM(c.name))", roster_query)
+            self.assertIn("ORDER BY CASE WHEN TRIM(u.campus) IN (c.name, c.code, c.location_code)", roster_query)
             rejected = self.client.post("/api/auth/register", json={
                 "use_google": True,
                 "first_name": "Student", "last_name": "Leader",
@@ -97,6 +105,7 @@ class GoogleSignInTests(unittest.TestCase):
             campus = self.client.get("/api/auth/registration-campus")
             self.assertEqual(campus.get_json(), {
                 "location_code": "MAIN",
+                "roster_record_found": True,
                 "position_role": None,
                 "allowed_position_roles": roles,
             })
@@ -932,6 +941,38 @@ class RegistrationFlowTests(unittest.TestCase):
         )
         self.assertEqual(insert_params[0], "leader@student.capsu.edu.ph")
         self.assertIsNone(insert_params[6])
+
+    def test_non_teaching_registration_cannot_use_a_campus_other_than_the_roster(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = RegistrationConnection()
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.routes.auth.connection", fake_connection), patch(
+            "backend.routes.auth.fetch_one", return_value={"id": 2, "is_central": 0}
+        ), patch("backend.routes.auth._roster_campus", return_value={
+            "first_name": "Ada", "last_name": "Lovelace", "campus_id": 1, "location_code": "DAYAO",
+        }):
+            response = app.test_client().post(
+                "/api/auth/register",
+                json={
+                    "email": "ada@capsu.edu.ph",
+                    "password": "secure-password-123",
+                    "first_name": "Ada",
+                    "last_name": "Lovelace",
+                    "position_role": "non_teaching_staff",
+                    "years_of_service": "1_5",
+                    "office_unit_codes": [],
+                    "location_code": "ROXAS",
+                },
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("campus listed in your official roster", response.get_json()["error"])
+        self.assertFalse(connection.committed)
+        self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
 
     def test_registration_silently_rejects_unsupported_email_domains(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
