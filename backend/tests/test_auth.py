@@ -8,7 +8,21 @@ from mysql.connector import OperationalError
 from werkzeug.security import generate_password_hash
 
 from backend.app import ApiError, _insert_all_cycle_targets, create_app
-from backend.routes.auth import _password_matches
+from backend.routes.auth import _match_roster_campus, _password_matches
+
+
+class CampusRosterMatchingTests(unittest.TestCase):
+    def test_fuzzy_matches_roster_campus_variations(self):
+        campuses = [
+            {"id": 1, "name": "Main / Roxas", "code": "MAIN", "location_code": "MAIN"},
+            {"id": 2, "name": "Pilar", "code": "PILAR", "location_code": "PILAR"},
+        ]
+
+        self.assertEqual(
+            _match_roster_campus("Roxas Main Campus", campuses)["id"],
+            1,
+        )
+        self.assertIsNone(_match_roster_campus("Completely Different Place", campuses))
 
 
 class GoogleSignInTests(unittest.TestCase):
@@ -55,10 +69,8 @@ class GoogleSignInTests(unittest.TestCase):
             roster_query = next(
                 query for query, _ in db.db_cursor.executed if "FROM users_counter" in query
             )
-            self.assertIn("REPLACE(REPLACE(REPLACE(LOWER(TRIM(u.campus))", roster_query)
-            self.assertIn("'main / '", roster_query)
-            self.assertIn("LOWER(TRIM(c.name))", roster_query)
-            self.assertIn("ORDER BY CASE WHEN TRIM(u.campus) IN (c.name, c.code, c.location_code)", roster_query)
+            self.assertIn("LOWER(TRIM(email))", roster_query)
+            self.assertIn("campus FROM users_counter", roster_query)
             rejected = self.client.post("/api/auth/register", json={
                 "use_google": True,
                 "first_name": "Student", "last_name": "Leader",
@@ -1067,7 +1079,8 @@ class RegistrationFlowTests(unittest.TestCase):
                     }]
 
                 with patch("backend.routes.auth.connection", fake_connection), patch(
-                    "backend.routes.auth.fetch_one", return_value={"id": campus_id, "is_central": 0}
+                    "backend.routes.auth.fetch_one",
+                    return_value={"id": campus_id, "is_central": 1 if location == "CENTRAL" else 0},
                 ), patch("backend.routes.auth._roster_campus", return_value={
                     "first_name": "Ada", "last_name": "Lovelace", "campus_id": campus_id, "location_code": location,
                 }), patch("backend.routes.auth.fetch_all", side_effect=fake_fetch_all):

@@ -21,7 +21,7 @@ type MembershipOption = {
 };
 type RegistrationOptions = {
   position_roles: SelectOption[];
-  locations: { id: number; code: string; name: string }[];
+  locations: { id: number; code: string; name: string; is_central: boolean | number }[];
   service_years: SelectOption[];
   memberships: MembershipOption[];
   office_sections: { target_type: TargetType; label: string; offices: MembershipOption[] }[];
@@ -146,7 +146,8 @@ export default function RegisterPage() {
     (allowedPositionRoles?.includes(selectedPositionRole) ? selectedPositionRole : "");
   const roleLocked = Boolean(rosterLocation?.position_role);
   const checkingRoster = !rosterLocation && !rosterError;
-  const centralOfficeCode = options?.locations.find(location => location.id === 28)?.code ?? "";
+  const centralOfficeLocation = options?.locations.find(location => Boolean(location.is_central));
+  const centralOfficeCode = centralOfficeLocation?.code ?? "";
   const showRosterCampus = !positionRole || !usesCentralOffice(positionRole);
   const rosterCampusLocked = showRosterCampus && Boolean(rosterLocation?.location_code);
   const waitingForRoster = showRosterCampus && !rosterLocation;
@@ -506,12 +507,12 @@ export default function RegisterPage() {
                         >
                           <option value="">{!positionRole ? "Choose your role first" : waitingForRoster ? "Waiting for roster campus" : "Choose your campus/location"}</option>
                           {options.locations.filter(location =>
-                            (!usesCentralOffice(positionRole) || location.id === 28) &&
-                            (!positionRole || !["teaching_faculty", "student_leader"].includes(positionRole) || location.id !== 28) &&
-                            (!rosterLocation?.roster_record_found || location.id !== 28) &&
+                            (!usesCentralOffice(positionRole) || Boolean(location.is_central)) &&
+                            (!positionRole || !["teaching_faculty", "student_leader"].includes(positionRole) || !location.is_central) &&
+                            (!rosterLocation?.roster_record_found || !location.is_central) &&
                             (!rosterCampusLocked || location.code === rosterLocation?.location_code),
                           ).map((location) => (
-                            <option key={location.code} value={location.code}>{getTargetLocationLabel(location.name, location.id === 28)}</option>
+                            <option key={location.code} value={location.code}>{getTargetLocationLabel(location.name, Boolean(location.is_central))}</option>
                           ))}
                         </select>
                         {showRosterCampus && rosterError && (

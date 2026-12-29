@@ -1,4 +1,6 @@
 import bcrypt
+from fuzzywuzzy import fuzz
+import re
 from secrets import compare_digest, token_urlsafe
 from flask import Blueprint, redirect
 
@@ -333,7 +335,7 @@ def registration_options():
         cursor = conn.cursor(dictionary=True)
         locations = fetch_all(
             cursor,
-            "SELECT id, location_code AS code, name FROM campuses WHERE active = 1 ORDER BY name",
+            "SELECT id, location_code AS code, name, is_central FROM campuses WHERE active = 1 ORDER BY name",
         )
 
         memberships = []
@@ -420,23 +422,80 @@ CENTRAL_OFFICE_ROLES = {"director", "vice_president", "head_of_office"}
 CAMPUS_BOUND_ROLES = set(POSITION_ROLE_CODES) - CENTRAL_OFFICE_ROLES
 
 
+def _normalize_campus_name(value):
+    if not isinstance(value, str):
+        return ""
+    normalized = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+    normalized = re.sub(r"^main\s+(?=\w)", "", normalized)
+    normalized = re.sub(r"\s+(?:city|campus)$", "", normalized)
+    return normalized
+
+
+def _match_roster_campus(roster_campus, campuses):
+    source = _normalize_campus_name(roster_campus)
+    if not source:
+        return None
+
+    for campus in campuses:
+        candidate_values = (
+            campus.get("name"),
+            campus.get("code"),
+            campus.get("location_code"),
+        )
+        if any(_normalize_campus_name(candidate) == source for candidate in candidate_values):
+            return campus
+
+    best_campus = None
+    best_score = 0
+    for campus in campuses:
+        for candidate in (
+            campus.get("name"),
+            campus.get("code"),
+            campus.get("location_code"),
+        ):
+            normalized_candidate = _normalize_campus_name(candidate)
+            if not normalized_candidate:
+                continue
+            score = fuzz.token_set_ratio(source, normalized_candidate)
+            if score > best_score:
+                best_score = score
+                best_campus = campus
+
+    return best_campus if best_score >= 85 else None
+
+
 def _roster_campus(cursor, email):
-    return fetch_one(
+    roster = fetch_one(
         cursor,
-        "SELECT u.first_name, u.last_name, c.id AS campus_id, c.location_code "
-        "FROM users_counter u LEFT JOIN campuses c "
-        "ON (TRIM(u.campus) IN (c.name, c.code, c.location_code) "
-        "OR REPLACE(REPLACE(REPLACE(LOWER(TRIM(u.campus)), 'main / ', ''), ' city', ''), ' campus', '') IN ("
-        "REPLACE(REPLACE(REPLACE(LOWER(TRIM(c.name)), 'main / ', ''), ' city', ''), ' campus', ''), "
-        "REPLACE(REPLACE(REPLACE(LOWER(TRIM(c.code)), 'main / ', ''), ' city', ''), ' campus', ''), "
-        "REPLACE(REPLACE(REPLACE(LOWER(TRIM(c.location_code)), 'main / ', ''), ' city', ''), ' campus', ''))) "
-        "AND u.status = 'Active' AND c.active = 1 AND c.id <> 28 "
-        "WHERE u.email = %s "
-        "ORDER BY CASE WHEN TRIM(u.campus) IN (c.name, c.code, c.location_code) "
-        "THEN 0 ELSE 1 END "
-        "LIMIT 1",
+        "SELECT first_name, last_name, campus FROM users_counter "
+        "WHERE LOWER(TRIM(email)) = %s AND status = 'Active' LIMIT 1",
         (email,),
     )
+    if not roster:
+        return None
+
+    if "campus_id" in roster and "location_code" in roster:
+        return roster
+
+    campuses = fetch_all(
+        cursor,
+        "SELECT id, name, code, location_code FROM campuses "
+        "WHERE active = 1 AND is_central = 0",
+    )
+    campus = _match_roster_campus(roster.get("campus"), campuses)
+    if campus:
+        return {
+            "first_name": roster.get("first_name"),
+            "last_name": roster.get("last_name"),
+            "campus_id": campus["id"],
+            "location_code": campus["location_code"],
+        }
+    return {
+        "first_name": roster.get("first_name"),
+        "last_name": roster.get("last_name"),
+        "campus_id": None,
+        "location_code": None,
+    }
 
 
 @bp.get("/api/auth/registration-campus")
@@ -543,7 +602,7 @@ def register():
                 raise ApiError("Select a valid campus or office location.")
             roster = _roster_campus(cursor, normalized_email)
             if position_role in CAMPUS_BOUND_ROLES:
-                if position_role in {"teaching_faculty", "student_leader"} and campus["id"] == 28:
+                if position_role in {"teaching_faculty", "student_leader"} and bool(campus["is_central"]):
                     raise ApiError("Select a campus outside Central Office.")
                 if roster is not None:
                     if roster["campus_id"] is None:
@@ -552,12 +611,12 @@ def register():
                         raise ApiError("Your email and name must match your active campus roster record.")
                     if campus["id"] != roster["campus_id"]:
                         raise ApiError("Select the campus listed in your official roster record.")
-            if position_role == "director" and campus["id"] != 28:
+            if position_role == "director" and not bool(campus["is_central"]):
                 raise ApiError("Directors must select Central Office.")
-            if position_role == "vice_president" and campus["id"] != 28:
+            if position_role == "vice_president" and not bool(campus["is_central"]):
                 raise ApiError("Vice Presidents must select Central Office.")
 
-            if position_role == "head_of_office" and campus["id"] != 28:
+            if position_role == "head_of_office" and not bool(campus["is_central"]):
                 raise ApiError("Heads of Office must select Central Office.")
 
             offices_by_code = {}
