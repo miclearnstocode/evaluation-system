@@ -148,6 +148,12 @@ export default function RegisterPage() {
   const checkingRoster = !rosterLocation && !rosterError;
   const centralOfficeLocation = options?.locations.find(location => Boolean(location.is_central));
   const centralOfficeCode = centralOfficeLocation?.code ?? "";
+  const rosterCampusOption = options?.locations.find(
+    location => location.code === rosterLocation?.location_code,
+  );
+  const rosterCampusLabel = rosterCampusOption
+    ? getTargetLocationLabel(rosterCampusOption.name, Boolean(rosterCampusOption.is_central))
+    : rosterLocation?.location_code;
   const showRosterCampus = !positionRole || !usesCentralOffice(positionRole);
   const rosterCampusLocked = showRosterCampus && Boolean(rosterLocation?.location_code);
   const waitingForRoster = showRosterCampus && !rosterLocation;
@@ -523,7 +529,11 @@ export default function RegisterPage() {
                               onClick={() => { setRosterError(""); setRosterAttempt((attempt) => attempt + 1); }}>Try again</button>
                           </p>
                         )}
-                        {rosterCampusLocked && <p className="mt-2 text-sm font-semibold text-teal-800">Campus locked to your official roster.</p>}
+                        {rosterCampusLocked && (
+                          <p className="mt-2 text-sm font-semibold text-teal-800">
+                            {rosterCampusLabel}
+                          </p>
+                        )}
                         {showRosterCampus && !rosterError && !rosterLocation && <p className="mt-2 text-sm text-slate-600" role="status">Checking your roster campus…</p>}
                         {rosterCampusUnavailable && (
                           <p className="mt-2 text-sm text-red-700" role="alert">
