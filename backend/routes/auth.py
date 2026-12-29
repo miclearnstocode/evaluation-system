@@ -480,7 +480,7 @@ def _roster_campus(cursor, email):
     campuses = fetch_all(
         cursor,
         "SELECT id, name, code, location_code FROM campuses "
-        "WHERE active = 1 AND is_central = 0",
+        "WHERE active = 1",
     )
     campus = _match_roster_campus(roster.get("campus"), campuses)
     if campus:
@@ -602,15 +602,19 @@ def register():
                 raise ApiError("Select a valid campus or office location.")
             roster = _roster_campus(cursor, normalized_email)
             if position_role in CAMPUS_BOUND_ROLES:
+                if roster is None:
+                    raise ApiError(
+                        "Your email does not match an active campus roster record. Contact your administrator.",
+                        409,
+                    )
                 if position_role in {"teaching_faculty", "student_leader"} and bool(campus["is_central"]):
                     raise ApiError("Select a campus outside Central Office.")
-                if roster is not None:
-                    if roster["campus_id"] is None:
-                        raise ApiError("Your roster record does not specify an active campus. Contact your administrator.", 409)
-                    if not _roster_name_matches(roster, first_name, last_name):
-                        raise ApiError("Your email and name must match your active campus roster record.")
-                    if campus["id"] != roster["campus_id"]:
-                        raise ApiError("Select the campus listed in your official roster record.")
+                if roster["campus_id"] is None:
+                    raise ApiError("Your roster record does not specify an active campus. Contact your administrator.", 409)
+                if not _roster_name_matches(roster, first_name, last_name):
+                    raise ApiError("Your email and name must match your active campus roster record.")
+                if campus["id"] != roster["campus_id"]:
+                    raise ApiError("Select the campus listed in your official roster record.")
             if position_role == "director" and not bool(campus["is_central"]):
                 raise ApiError("Directors must select Central Office.")
             if position_role == "vice_president" and not bool(campus["is_central"]):

@@ -151,8 +151,8 @@ export default function RegisterPage() {
   const showRosterCampus = !positionRole || !usesCentralOffice(positionRole);
   const rosterCampusLocked = showRosterCampus && Boolean(rosterLocation?.location_code);
   const waitingForRoster = showRosterCampus && !rosterLocation;
-  const rosterCampusUnavailable = showRosterCampus &&
-    Boolean(rosterLocation?.roster_record_found) && !rosterLocation?.location_code;
+  const rosterCampusUnavailable = showRosterCampus && Boolean(rosterLocation) &&
+    (!rosterLocation?.roster_record_found || !rosterLocation.location_code);
   const locationCode = rosterCampusLocked ? rosterLocation?.location_code ?? ""
     : !positionRole || waitingForRoster || rosterCampusUnavailable ? ""
     : usesCentralOffice(positionRole) ? centralOfficeCode
@@ -509,7 +509,8 @@ export default function RegisterPage() {
                           {options.locations.filter(location =>
                             (!usesCentralOffice(positionRole) || Boolean(location.is_central)) &&
                             (!positionRole || !["teaching_faculty", "student_leader"].includes(positionRole) || !location.is_central) &&
-                            (!rosterLocation?.roster_record_found || !location.is_central) &&
+                            (!rosterLocation?.roster_record_found || !location.is_central ||
+                              location.code === rosterLocation.location_code) &&
                             (!rosterCampusLocked || location.code === rosterLocation?.location_code),
                           ).map((location) => (
                             <option key={location.code} value={location.code}>{getTargetLocationLabel(location.name, Boolean(location.is_central))}</option>
@@ -524,8 +525,13 @@ export default function RegisterPage() {
                         )}
                         {rosterCampusLocked && <p className="mt-2 text-sm font-semibold text-teal-800">Campus locked to your official roster.</p>}
                         {showRosterCampus && !rosterError && !rosterLocation && <p className="mt-2 text-sm text-slate-600" role="status">Checking your roster campus…</p>}
-                        {rosterCampusUnavailable && <p className="mt-2 text-sm text-red-700" role="alert">Your official roster does not map to an active campus. Contact your administrator.</p>}
-                        {showRosterCampus && rosterLocation && !rosterLocation.roster_record_found && <p className="mt-2 text-sm text-slate-600">Select the campus where you belong.</p>}
+                        {rosterCampusUnavailable && (
+                          <p className="mt-2 text-sm text-red-700" role="alert">
+                            {rosterLocation?.roster_record_found
+                              ? "Your official roster does not map to an active campus. Contact your administrator."
+                              : "Your email does not match an active campus roster record. Campus-based registration is unavailable; contact your administrator."}
+                          </p>
+                        )}
                       </div>
 
                       {!isStudentLeader && (

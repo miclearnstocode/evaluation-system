@@ -16,12 +16,14 @@ class CampusRosterMatchingTests(unittest.TestCase):
         campuses = [
             {"id": 1, "name": "Main / Roxas", "code": "MAIN", "location_code": "MAIN"},
             {"id": 2, "name": "Pilar", "code": "PILAR", "location_code": "PILAR"},
+            {"id": 3, "name": "Central Office", "code": "CENTRAL", "location_code": "CENTRAL"},
         ]
 
         self.assertEqual(
             _match_roster_campus("Roxas Main Campus", campuses)["id"],
             1,
         )
+        self.assertEqual(_match_roster_campus("Central Office", campuses)["id"], 3)
         self.assertIsNone(_match_roster_campus("Completely Different Place", campuses))
 
 
@@ -904,7 +906,7 @@ class RegistrationFlowTests(unittest.TestCase):
                 self.assertIn("email and name", response.get_json()["error"])
         self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
 
-    def test_unlisted_roster_roles_can_register_at_a_selected_campus(self):
+    def test_campus_bound_roles_cannot_register_without_a_roster_match(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         for role in ("teaching_faculty", "student_leader"):
             with self.subTest(role=role):
@@ -921,7 +923,9 @@ class RegistrationFlowTests(unittest.TestCase):
                         "first_name": "Ada", "last_name": "Lovelace", "position_role": role,
                         "location_code": "MAIN", "years_of_service": "1_5",
                     })
-                self.assertEqual(response.status_code, 201)
+                self.assertEqual(response.status_code, 409)
+                self.assertIn("does not match an active campus roster record", response.get_json()["error"])
+                self.assertFalse(connection.committed)
 
     def test_student_leader_registration_does_not_require_years_of_service(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
@@ -983,6 +987,36 @@ class RegistrationFlowTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("campus listed in your official roster", response.get_json()["error"])
+        self.assertFalse(connection.committed)
+        self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
+
+    def test_campus_bound_registration_requires_a_roster_match_for_the_email(self):
+        app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
+        connection = RegistrationConnection()
+
+        @contextmanager
+        def fake_connection(*args):
+            yield connection
+
+        with patch("backend.routes.auth.connection", fake_connection), patch(
+            "backend.routes.auth.fetch_one", return_value={"id": 1, "is_central": 0}
+        ), patch("backend.routes.auth._roster_campus", return_value=None):
+            response = app.test_client().post(
+                "/api/auth/register",
+                json={
+                    "email": "ada@capsu.edu.ph",
+                    "password": "secure-password-123",
+                    "first_name": "Ada",
+                    "last_name": "Lovelace",
+                    "position_role": "non_teaching_staff",
+                    "years_of_service": "1_5",
+                    "office_unit_codes": [],
+                    "location_code": "MAIN",
+                },
+            )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("does not match an active campus roster record", response.get_json()["error"])
         self.assertFalse(connection.committed)
         self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
 
