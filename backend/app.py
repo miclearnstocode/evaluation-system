@@ -80,7 +80,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     def enforce_origin() -> None:
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("Origin")
-            if origin and origin not in app.config["FRONTEND_ORIGINS"]:
+            google_redirect = (
+                request.path == "/api/auth/google/redirect"
+                and origin == "https://accounts.google.com"
+            )
+            if origin and origin not in app.config["FRONTEND_ORIGINS"] and not google_redirect:
                 raise ApiError("Origin is not allowed.", 403)
 
     @app.after_request
