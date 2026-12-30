@@ -906,7 +906,7 @@ class RegistrationFlowTests(unittest.TestCase):
                 self.assertIn("email and name", response.get_json()["error"])
         self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
 
-    def test_campus_bound_roles_cannot_register_without_a_roster_match(self):
+    def test_campus_bound_roles_can_register_without_a_roster_match(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         for role in ("teaching_faculty", "student_leader"):
             with self.subTest(role=role):
@@ -923,9 +923,9 @@ class RegistrationFlowTests(unittest.TestCase):
                         "first_name": "Ada", "last_name": "Lovelace", "position_role": role,
                         "location_code": "MAIN", "years_of_service": "1_5",
                     })
-                self.assertEqual(response.status_code, 409)
-                self.assertIn("does not match an active campus roster record", response.get_json()["error"])
-                self.assertFalse(connection.committed)
+                self.assertEqual(response.status_code, 201)
+                self.assertTrue(connection.committed)
+                self.assertTrue(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
 
     def test_student_leader_registration_does_not_require_years_of_service(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
@@ -990,7 +990,7 @@ class RegistrationFlowTests(unittest.TestCase):
         self.assertFalse(connection.committed)
         self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
 
-    def test_campus_bound_registration_requires_a_roster_match_for_the_email(self):
+    def test_non_teaching_registration_can_choose_campus_without_a_roster_record(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})
         connection = RegistrationConnection()
 
@@ -1015,10 +1015,9 @@ class RegistrationFlowTests(unittest.TestCase):
                 },
             )
 
-        self.assertEqual(response.status_code, 409)
-        self.assertIn("does not match an active campus roster record", response.get_json()["error"])
-        self.assertFalse(connection.committed)
-        self.assertFalse(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(connection.committed)
+        self.assertTrue(any("INSERT INTO users" in query for query, _ in connection.db_cursor.executed))
 
     def test_registration_silently_rejects_unsupported_email_domains(self):
         app = create_app({"SECRET_KEY": "test-secret", "TESTING": True})

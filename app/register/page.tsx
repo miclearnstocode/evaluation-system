@@ -157,8 +157,8 @@ export default function RegisterPage() {
   const showRosterCampus = !positionRole || !usesCentralOffice(positionRole);
   const rosterCampusLocked = showRosterCampus && Boolean(rosterLocation?.location_code);
   const waitingForRoster = showRosterCampus && !rosterLocation;
-  const rosterCampusUnavailable = showRosterCampus && Boolean(rosterLocation) &&
-    (!rosterLocation?.roster_record_found || !rosterLocation.location_code);
+  const rosterCampusUnavailable = showRosterCampus &&
+    Boolean(rosterLocation?.roster_record_found && !rosterLocation.location_code);
   const locationCode = rosterCampusLocked ? rosterLocation?.location_code ?? ""
     : !positionRole || waitingForRoster || rosterCampusUnavailable ? ""
     : usesCentralOffice(positionRole) ? centralOfficeCode
@@ -535,11 +535,14 @@ export default function RegisterPage() {
                           </p>
                         )}
                         {showRosterCampus && !rosterError && !rosterLocation && <p className="mt-2 text-sm text-slate-600" role="status">Checking your roster campus…</p>}
+                        {showRosterCampus && rosterLocation && !rosterLocation.roster_record_found && (
+                          <p className="mt-2 text-sm text-slate-600">
+                            Your email is not in the official roster yet. Choose your campus or office location manually.
+                          </p>
+                        )}
                         {rosterCampusUnavailable && (
                           <p className="mt-2 text-sm text-red-700" role="alert">
-                            {rosterLocation?.roster_record_found
-                              ? "Your official roster does not map to an active campus. Contact your administrator."
-                              : "Your email does not match an active campus roster record. Campus-based registration is unavailable; contact your administrator."}
+                            Your official roster does not map to an active campus. Contact your administrator.
                           </p>
                         )}
                       </div>

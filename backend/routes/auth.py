@@ -601,12 +601,7 @@ def register():
             if not campus:
                 raise ApiError("Select a valid campus or office location.")
             roster = _roster_campus(cursor, normalized_email)
-            if position_role in CAMPUS_BOUND_ROLES:
-                if roster is None:
-                    raise ApiError(
-                        "Your email does not match an active campus roster record. Contact your administrator.",
-                        409,
-                    )
+            if position_role in CAMPUS_BOUND_ROLES and roster is not None:
                 if position_role in {"teaching_faculty", "student_leader"} and bool(campus["is_central"]):
                     raise ApiError("Select a campus outside Central Office.")
                 if roster["campus_id"] is None:
