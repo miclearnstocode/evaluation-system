@@ -172,18 +172,27 @@ class GoogleSignInTests(unittest.TestCase):
             response = self.client.post("/api/auth/google/redirect", data={
                 "credential": "verified-by-mock",
                 "g_csrf_token": "csrf-token",
-            }, headers={"Origin": "https://accounts.google.com"})
+            }, headers={"Origin": "https://www.google.com"})
 
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.headers["Location"], "/report/")
         with self.client.session_transaction() as state:
             self.assertEqual(state["user_id"], 12)
 
-    def test_google_redirect_rejects_other_cross_origin_posts(self):
+    def test_google_redirect_uses_csrf_check_for_cross_origin_posts(self):
         self.client.set_cookie("g_csrf_token", "csrf-token")
         response = self.client.post(
             "/api/auth/google/redirect",
             data={"credential": "untrusted", "g_csrf_token": "csrf-token"},
+            headers={"Origin": "https://attacker.example"},
+        )
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/?google_error=1")
+
+    def test_other_write_endpoints_still_reject_untrusted_origins(self):
+        response = self.client.post(
+            "/api/auth/logout",
             headers={"Origin": "https://attacker.example"},
         )
 
