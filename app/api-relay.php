@@ -12,6 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 $body   = file_get_contents('php://input');
 $contentType = $_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '';
 $path = rtrim(parse_url($uri, PHP_URL_PATH) ?? '', '/');
+$isGoogleRedirect = $path === '/api/auth/google/redirect';
 $multipartRoutes = [
     '/api/issue-reports' => [['category', 'title', 'description'], ['image']],
     '/api/admin/announcements' => [['title', 'body', 'category', 'status', 'announcement_date'], ['qr', 'attachments']],
@@ -74,6 +75,7 @@ $headers = [];
 foreach ($_SERVER as $k => $v) {
     if (strpos($k, 'HTTP_') === 0) {
         $name = str_replace('_', '-', substr($k, 5));
+        if ($isGoogleRedirect && $name === 'ORIGIN') continue;
         if (in_array($name, ['HOST', 'CONNECTION', 'ACCEPT-ENCODING', 'EXPECT', 'CONTENT-LENGTH', 'CONTENT-TYPE'], true)) continue;
         $headers[] = "$name: $v";
     }
